@@ -1,5 +1,7 @@
+use crate::crypto;
 use crate::hotkey::{HotkeySpec, MouseTrigger};
 use serde::{Deserialize, Serialize};
+use std::fmt;
 use std::fs;
 use std::path::PathBuf;
 
@@ -9,10 +11,10 @@ pub const AVAILABLE_GEMINI_MODELS: &[&str] = &[
     "gemini-4-hydrogen",
 ];
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
-    /// Google Gemini API Key (se vazio, também tenta a variável de ambiente GEMINI_API_KEY)
+    /// Google Gemini API Key (em memória em texto puro; salva em disco criptografada via Windows DPAPI).
     pub gemini_api_key: String,
     /// Modelo Gemini na Interactions API (v1)
     pub gemini_model: String,
@@ -35,6 +37,30 @@ pub struct AppConfig {
     pub languagetool_url: String,
     /// Timeout da chamada de IA em segundos antes de cair para o motor offline
     pub api_timeout_secs: u32,
+}
+
+/// Implementação manual de `Debug` para nunca vazar `gemini_api_key` em logs ou panics.
+impl fmt::Debug for AppConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AppConfig")
+            .field(
+                "gemini_api_key",
+                &if self.gemini_api_key.is_empty() {
+                    "(vazio)"
+                } else {
+                    "[REDACTED]"
+                },
+            )
+            .field("gemini_model", &self.gemini_model)
+            .field("auto_replace", &self.auto_replace)
+            .field("start_with_windows", &self.start_with_windows)
+            .field("offline_only", &self.offline_only)
+            .field("mouse_trigger", &self.mouse_trigger)
+            .field("hotkey_menu", &self.hotkey_menu)
+            .field("languagetool_url", &self.languagetool_url)
+            .field("api_timeout_secs", &self.api_timeout_secs)
+            .finish()
+    }
 }
 
 impl Default for AppConfig {
@@ -72,9 +98,22 @@ impl AppConfig {
         let path = Self::config_path();
         if let Ok(raw) = fs::read_to_string(&path) {
             if let Ok(mut cfg) = serde_json::from_str::<AppConfig>(&raw) {
+                let mut needs_resave = false;
+
+                // Descriptografa a API Key protegida com DPAPI (e migra chaves antigas em texto puro)
+                let (plain_key, was_legacy_plain) = crypto::unprotect_secret(&cfg.gemini_api_key);
+                cfg.gemini_api_key = plain_key;
+                if was_legacy_plain {
+                    needs_resave = true;
+                }
+
                 // Migra caso um config.json antigo apontasse para o modelo removido gemini-4-argon
                 if cfg.gemini_model.trim().eq_ignore_ascii_case("gemini-4-argon") {
                     cfg.gemini_model = DEFAULT_GEMINI_MODEL.to_string();
+                    needs_resave = true;
+                }
+
+                if needs_resave {
                     let _ = cfg.save();
                 }
                 return (cfg, false);
@@ -91,10 +130,24 @@ impl AppConfig {
             fs::create_dir_all(parent)
                 .map_err(|e| format!("Falha ao criar pasta de configuração: {e}"))?;
         }
-        let json = serde_json::to_string_pretty(self)
+
+        // Clona para proteger a API Key com Windows DPAPI antes de gravar no disco
+        let mut to_store = self.clone();
+        to_store.gemini_api_key = crypto::protect_secret(&self.gemini_api_key)
+            .unwrap_or_else(|_| String::new());
+
+        let json = serde_json::to_string_pretty(&to_store)
             .map_err(|e| format!("Falha ao serializar configuração: {e}"))?;
-        fs::write(&path, json)
-            .map_err(|e| format!("Falha ao salvar configuração: {e}"))?;
+
+        // Escrita atômica via arquivo temporário na mesma pasta para evitar corrupção
+        let tmp_path = path.with_extension("json.tmp");
+        fs::write(&tmp_path, json)
+            .map_err(|e| format!("Falha ao gravar arquivo temporário: {e}"))?;
+        if let Err(_) = fs::rename(&tmp_path, &path) {
+            let _ = fs::copy(&tmp_path, &path)
+                .map_err(|e| format!("Falha ao atualizar config.json: {e}"))?;
+            let _ = fs::remove_file(&tmp_path);
+        }
         Ok(())
     }
 
@@ -147,5 +200,14 @@ mod tests {
         let mut cfg = AppConfig::default();
         cfg.gemini_model = "gemini-4-argon".to_string();
         assert_eq!(cfg.effective_model(), DEFAULT_GEMINI_MODEL);
+    }
+
+    #[test]
+    fn debug_redacts_api_key() {
+        let mut cfg = AppConfig::default();
+        cfg.gemini_api_key = "AIzaSecretValueShouldNeverAppear".to_string();
+        let dbg = format!("{cfg:?}");
+        assert!(!dbg.contains("AIzaSecretValueShouldNeverAppear"));
+        assert!(dbg.contains("[REDACTED]"));
     }
 }

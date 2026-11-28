@@ -45,15 +45,32 @@ O **RevisaFácil** fica silenciosamente na bandeja do Windows consumindo poucos 
 
 ---
 
+## Como obter sua chave gratuita da API Gemini (em 2 minutos)
+
+O RevisaFácil funciona **100% offline** sem chave, mas com uma chave gratuita da **Google Gemini API** você libera a revisão contextual por IA e todos os 4 estilos (*Neutro, Casual, Trabalho e Formal*):
+
+1. Acesse o **Google AI Studio**: **[aistudio.google.com/apikey](https://aistudio.google.com/apikey)** e faça login com sua conta Google.
+2. Clique em **"Create API key"** *(ou **"Criar chave de API"**)* e escolha/crie um projeto gratuito.
+3. Copie a chave gerada (ela começa com `AIza...`).
+4. Abra o **RevisaFácil** → clique com o botão direito no ícone da bandeja perto do relógio → **Configurações...** → aba **Geral**.
+5. Cole a chave no campo **Chave API Gemini**, clique em **Testar Revisão** para validar e depois em **Salvar**.
+
+> **Dicas de segurança e uso:**
+> - O plano gratuito do Google AI Studio atende com folga o uso diário de revisão de mensagens e e-mails.
+> - A chave salva pelo RevisaFácil é **criptografada no disco via Windows DPAPI** (vinculada exclusivamente à sua conta do Windows — nunca fica em texto puro no `config.json`).
+> - Se preferir não salvar a chave no arquivo, você também pode definir a variável de ambiente `GEMINI_API_KEY` no Windows.
+> - **Nunca** compartilhe sua chave nem faça commit dela em repositórios públicos.
+
+---
+
 ## Configuração Rápida
 
 1. Baixe ou compile `revisafacil.exe` e execute.
 2. Clique com o botão direito no ícone do **RevisaFácil** perto do relógio → **Configurações...**
-3. *(Opcional)* Cole sua chave gratuita da **Google Gemini API** (criada em [aistudio.google.com/apikey](https://aistudio.google.com/apikey)) — ou defina a variável de ambiente `GEMINI_API_KEY`.
-   - Sem chave (ou sem internet), o aplicativo já funciona imediatamente usando o **Motor Gramatical Offline PT-BR**.
+3. Na aba **Geral**, cole sua chave da API Gemini *(ou clique em **Como obter?** dentro do próprio app)*.
 4. Na aba **Atalhos**, personalize o gatilho de mouse e grave seus atalhos de teclado preferidos.
 
-> As configurações ficam salvas localmente em `%APPDATA%\RevisaFacil\config.json`.
+> As configurações ficam salvas localmente em `%APPDATA%\RevisaFacil\config.json` (com a chave API protegida via Windows DPAPI).
 
 ---
 
@@ -85,6 +102,7 @@ revisafacil/
 ├── assets/                   # Identidade visual (SVG, PNG 256px, ICO multi-resolução e app.manifest)
 ├── src/
 │   ├── config.rs             # Persistência de configurações (%APPDATA%\RevisaFacil\config.json)
+│   ├── crypto.rs             # Criptografia nativa de segredos via Windows DPAPI
 │   ├── gemini.rs             # Cliente da Google Gemini Interactions API (v1)
 │   ├── http_win.rs           # Cliente HTTP/HTTPS nativo via WinHTTP (respeita proxy do Windows)
 │   ├── offline.rs            # Motor gramatical PT-BR offline + Windows Spell Checker COM + LanguageTool
@@ -102,10 +120,12 @@ revisafacil/
 └── LICENSE
 ```
 
-## Privacidade
+## Segurança e Privacidade
 
-- **Modo Online:** envia apenas o trecho selecionado para a API do Google Gemini com `"store": false`.
-- **Modo Offline:** nenhum dado sai do seu computador — todo processamento acontece localmente no Windows.
+- **Chave criptografada em repouso:** a API Key é cifrada nativamente com **Windows DPAPI (`CryptProtectData`)** vinculada ao usuário atual do Windows e ocultada em logs (`[REDACTED]`).
+- **Modo Online seguro:** envia apenas o trecho selecionado (limite de 32.000 caracteres) via **TLS 1.2/1.3** com `"store": false`, redirecionamentos HTTP desativados (evita vazamento do cabeçalho de autenticação), validação contra injeção CRLF e delimitadores explícitos contra *prompt injection*.
+- **Modo Offline verdadeiro:** nenhum dado sai do computador; a integração opcional com LanguageTool aceita apenas `http://localhost` / `127.0.0.1` / `[::1]` ou `https://`.
+- **Memória e área de transferência protegidas:** leituras de `CF_UNICODETEXT` limitadas pelo tamanho real do `HGLOBAL`, liberação segura de memória em falhas e limite de resposta HTTP (2 MiB).
 
 ## Licença
 

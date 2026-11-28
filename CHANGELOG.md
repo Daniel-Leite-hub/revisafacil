@@ -11,7 +11,16 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [V
 - Embutimento de ícone, metadados e manifesto **Windows 11 Common Controls v6** via `build.rs`.
 - Opção **Iniciar junto com o Windows** (`HKCU\...\Run`, sem privilégios de administrador), disponível na bandeja e nas Configurações.
 - **Mapeamento interativo de atalhos** (gravação ao vivo para o menu de revisão e atalhos diretos por estilo + seleção de gatilho de mouse).
+- Tutorial passo a passo para obter a chave gratuita da API Gemini no `README.md` e botão **Como obter?** nas Configurações.
 - Estrutura completa para GitHub (`.gitignore`, `LICENSE`, `CONTRIBUTING.md`, workflow CI/Release em `.github/workflows/ci.yml`).
+
+### Segurança e Otimização
+- Criptografia da chave API em repouso com **Windows DPAPI (`CryptProtectData` / `CryptUnprotectData`)** + migração automática de chaves legadas e redação em `Debug`.
+- Endurecimento do cliente WinHTTP: TLS 1.2/1.3 obrigatório, bloqueio de redirecionamentos, proteção contra injeção CRLF em cabeçalhos, limite de resposta (2 MiB) e reutilização de sessão (pool keep-alive).
+- Proteção contra *prompt injection* via delimitadores `<texto_para_revisar>` e limite de tamanho de entrada (32.000 caracteres).
+- Validação da URL opcional do LanguageTool (permite apenas `http://` em loopback ou `https://`).
+- Correção de limites de leitura em `CF_UNICODETEXT` (`GlobalSize`) e liberação de `HGLOBAL` em caso de falha no `SetClipboardData`.
+- Otimização do motor offline PT-BR: ~100 regras de palavra única convertidas em tabela `HashMap` O(1) de passagem única + `HashSet` para palavras protegidas.
 
 ### Alterado
 - **Interface simplificada:**

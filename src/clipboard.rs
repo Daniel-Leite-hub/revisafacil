@@ -1,11 +1,13 @@
 use std::thread;
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{HANDLE, HGLOBAL, HWND};
+use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND};
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, GetClipboardData, GetClipboardSequenceNumber,
     IsClipboardFormatAvailable, OpenClipboard, SetClipboardData,
 };
-use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
+use windows::Win32::System::Memory::{
+    GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE,
+};
 use windows::Win32::System::Ole::CF_UNICODETEXT;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP,
@@ -13,6 +15,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_RSHIFT, VK_RWIN,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
+
+/// Limite seguro de leitura da área de transferência (512 KiB em UTF-16).
+const MAX_CLIPBOARD_U16: usize = 256 * 1024;
 
 fn open_clipboard_retry() -> bool {
     for _ in 0..8 {
@@ -37,16 +42,19 @@ pub fn get_clipboard_text() -> Option<String> {
         let result = (|| {
             let handle = GetClipboardData(CF_UNICODETEXT.0 as u32).ok()?;
             let hglobal = HGLOBAL(handle.0);
+            let byte_size = GlobalSize(hglobal);
+            if byte_size < 2 {
+                return None;
+            }
+            let max_u16 = (byte_size / std::mem::size_of::<u16>()).min(MAX_CLIPBOARD_U16);
             let ptr = GlobalLock(hglobal) as *const u16;
             if ptr.is_null() {
                 return None;
             }
-            let mut len = 0usize;
-            while *ptr.add(len) != 0 {
-                len += 1;
-            }
-            let slice = std::slice::from_raw_parts(ptr, len);
-            let text = String::from_utf16_lossy(slice);
+            // Leitura estritamente limitada ao tamanho real do HGLOBAL (evita over-read se faltar NUL)
+            let raw_slice = std::slice::from_raw_parts(ptr, max_u16);
+            let len = raw_slice.iter().position(|&c| c == 0).unwrap_or(max_u16);
+            let text = String::from_utf16_lossy(&raw_slice[..len]);
             let _ = GlobalUnlock(hglobal);
             Some(text)
         })();
@@ -73,12 +81,19 @@ pub fn set_clipboard_text(text: &str) -> bool {
             };
             let dst = GlobalLock(hglobal) as *mut u16;
             if dst.is_null() {
+                let _ = GlobalFree(hglobal);
                 return false;
             }
             std::ptr::copy_nonoverlapping(utf16.as_ptr(), dst, utf16.len());
             let _ = GlobalUnlock(hglobal);
 
-            SetClipboardData(CF_UNICODETEXT.0 as u32, HANDLE(hglobal.0)).is_ok()
+            if SetClipboardData(CF_UNICODETEXT.0 as u32, HANDLE(hglobal.0)).is_ok() {
+                true
+            } else {
+                // Se SetClipboardData falhar, a posse do HGLOBAL permanece conosco -> liberar!
+                let _ = GlobalFree(hglobal);
+                false
+            }
         })();
         let _ = CloseClipboard();
         ok
@@ -116,7 +131,7 @@ fn release_stuck_modifiers() {
         VK_LWIN,
         VK_RWIN,
     ];
-    let mut inputs = Vec::new();
+    let mut inputs = Vec::with_capacity(mods.len());
     for vk in mods {
         let state = unsafe { GetAsyncKeyState(vk.0 as i32) };
         if (state as u16 & 0x8000) != 0 {
@@ -206,7 +221,6 @@ pub fn paste_into_window(target_hwnd: HWND, revised_text: &str) {
 
     if let Some(prev) = saved_clipboard {
         thread::spawn(move || {
-            // Aguarda apps Electron/navegadores concluírem a leitura do Ctrl+V antes de restaurar
             thread::sleep(Duration::from_millis(320));
             let _ = set_clipboard_text(&prev);
         });

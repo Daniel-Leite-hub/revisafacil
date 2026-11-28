@@ -1,14 +1,21 @@
 use std::ffi::c_void;
+use std::sync::OnceLock;
 use windows::core::{PCWSTR, PWSTR};
 use windows::Win32::Foundation::GetLastError;
 use windows::Win32::Networking::WinHttp::{
-    WinHttpAddRequestHeaders, WinHttpCloseHandle, WinHttpConnect, WinHttpCrackUrl,
-    WinHttpOpen, WinHttpOpenRequest, WinHttpQueryDataAvailable, WinHttpQueryHeaders,
-    WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest, WinHttpSetTimeouts,
+    WinHttpAddRequestHeaders, WinHttpCloseHandle, WinHttpConnect, WinHttpCrackUrl, WinHttpOpen,
+    WinHttpOpenRequest, WinHttpQueryDataAvailable, WinHttpQueryHeaders, WinHttpReadData,
+    WinHttpReceiveResponse, WinHttpSendRequest, WinHttpSetOption, WinHttpSetTimeouts,
     URL_COMPONENTS, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_ADDREQ_FLAG_ADD,
-    WINHTTP_ADDREQ_FLAG_REPLACE, WINHTTP_FLAG_SECURE, WINHTTP_OPEN_REQUEST_FLAGS,
-    WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
+    WINHTTP_ADDREQ_FLAG_REPLACE, WINHTTP_FLAG_SECURE, WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2,
+    WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3, WINHTTP_OPEN_REQUEST_FLAGS,
+    WINHTTP_OPTION_REDIRECT_POLICY, WINHTTP_OPTION_REDIRECT_POLICY_NEVER,
+    WINHTTP_OPTION_SECURE_PROTOCOLS, WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
 };
+
+/// Limite máximo de resposta HTTP (2 MiB) para evitar consumo abusivo de memória.
+const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
+const READ_CHUNK_SIZE: usize = 8192;
 
 #[derive(Debug)]
 pub struct HttpResponse {
@@ -20,6 +27,8 @@ pub struct HttpResponse {
 pub enum HttpError {
     Network(String),
     InvalidUrl(String),
+    InvalidHeader(String),
+    ResponseTooLarge,
 }
 
 impl std::fmt::Display for HttpError {
@@ -27,11 +36,15 @@ impl std::fmt::Display for HttpError {
         match self {
             HttpError::Network(msg) => write!(f, "Erro de rede: {msg}"),
             HttpError::InvalidUrl(msg) => write!(f, "URL inválida: {msg}"),
+            HttpError::InvalidHeader(msg) => write!(f, "Cabeçalho inválido: {msg}"),
+            HttpError::ResponseTooLarge => write!(f, "Resposta do servidor excedeu o limite seguro"),
         }
     }
 }
 
 struct WinHttpHandle(*mut c_void);
+unsafe impl Send for WinHttpHandle {}
+unsafe impl Sync for WinHttpHandle {}
 
 impl Drop for WinHttpHandle {
     fn drop(&mut self) {
@@ -43,18 +56,88 @@ impl Drop for WinHttpHandle {
     }
 }
 
+/// Reutiliza uma sessão WinHTTP global para aproveitar pool de conexões TLS/HTTP keep-alive
+/// (reduz latência de chamadas subsequentes à API Gemini em ~150–300 ms).
+fn shared_session() -> Result<*mut c_void, HttpError> {
+    static SESSION: OnceLock<WinHttpHandle> = OnceLock::new();
+    if let Some(h) = SESSION.get() {
+        return Ok(h.0);
+    }
+
+    let ua = to_wide("RevisaFacil/0.2");
+    let raw = unsafe {
+        WinHttpOpen(
+            PCWSTR(ua.as_ptr()),
+            WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+            PCWSTR::null(),
+            PCWSTR::null(),
+            0,
+        )
+    };
+    if raw.is_null() {
+        return Err(HttpError::Network(format!(
+            "WinHttpOpen falhou (código {:?})",
+            unsafe { GetLastError() }
+        )));
+    }
+
+    // Força TLS 1.2 / TLS 1.3 (desabilita protocolos obsoletos)
+    let protocols: u32 = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 | WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3;
+    unsafe {
+        let _ = WinHttpSetOption(
+            Some(raw),
+            WINHTTP_OPTION_SECURE_PROTOCOLS,
+            Some(std::slice::from_raw_parts(
+                (&protocols as *const u32) as *const u8,
+                std::mem::size_of::<u32>(),
+            )),
+        );
+    }
+
+    let handle = SESSION.get_or_init(|| WinHttpHandle(raw));
+    if handle.0 != raw {
+        unsafe {
+            let _ = WinHttpCloseHandle(raw);
+        }
+    }
+    Ok(handle.0)
+}
+
 fn to_wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
+/// Valida cabeçalhos contra injeção CRLF (`\r`, `\n`, `\0`).
+fn validate_header(name: &str, value: &str) -> Result<(), HttpError> {
+    if name.is_empty()
+        || name
+            .bytes()
+            .any(|b| b <= 0x20 || b >= 0x7F || matches!(b, b':' | b'\r' | b'\n'))
+    {
+        return Err(HttpError::InvalidHeader(format!(
+            "Nome de cabeçalho inválido: {name}"
+        )));
+    }
+    if value.bytes().any(|b| matches!(b, b'\r' | b'\n' | 0)) {
+        return Err(HttpError::InvalidHeader(
+            "Valor do cabeçalho contém quebras de linha proibidas".to_string(),
+        ));
+    }
+    Ok(())
+}
+
 /// Realiza uma requisição HTTP/HTTPS POST usando a pilha nativa WinHTTP do Windows
-/// (respeita proxy do sistema e certificados nativos, sem dependências extras de TLS).
+/// (TLS 1.2/1.3, sem redirecionamentos automáticos, pool de conexões e limite seguro de leitura).
 pub fn post(
     url: &str,
     headers: &[(&str, &str)],
     body: &[u8],
     timeout_ms: i32,
 ) -> Result<HttpResponse, HttpError> {
+    for (k, v) in headers {
+        validate_header(k, v)?;
+    }
+
     let url_wide = to_wide(url);
     let mut host_buf = vec![0u16; 256];
     let mut path_buf = vec![0u16; 2048];
@@ -71,6 +154,13 @@ pub fn post(
     unsafe {
         WinHttpCrackUrl(&url_wide[..url_wide.len() - 1], 0, &mut comps)
             .map_err(|e| HttpError::InvalidUrl(format!("{e}")))?;
+    }
+
+    // Aceita exclusivamente HTTP (1) ou HTTPS (2)
+    if comps.nScheme.0 != 1 && comps.nScheme.0 != 2 {
+        return Err(HttpError::InvalidUrl(
+            "Apenas esquemas http:// ou https:// são permitidos".to_string(),
+        ));
     }
 
     let host_len = comps.dwHostNameLength as usize;
@@ -90,39 +180,11 @@ pub fn post(
         v
     };
 
-    let is_https = comps.nScheme.0 == 2 || url.trim_start().to_ascii_lowercase().starts_with("https://");
+    let is_https = comps.nScheme.0 == 2;
     let port = comps.nPort;
+    let session = shared_session()?;
 
-    let ua = to_wide("RevisaFacil/0.1");
-    let session = unsafe {
-        WinHttpOpen(
-            PCWSTR(ua.as_ptr()),
-            WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-            PCWSTR::null(),
-            PCWSTR::null(),
-            0,
-        )
-    };
-    if session.is_null() {
-        return Err(HttpError::Network(format!(
-            "WinHttpOpen falhou (código {:?})",
-            unsafe { GetLastError() }
-        )));
-    }
-    let session = WinHttpHandle(session);
-
-    let connect_timeout = timeout_ms.min(6_000);
-    unsafe {
-        let _ = WinHttpSetTimeouts(
-            session.0,
-            connect_timeout,
-            connect_timeout,
-            timeout_ms,
-            timeout_ms,
-        );
-    }
-
-    let connect = unsafe { WinHttpConnect(session.0, PCWSTR(host_wide.as_ptr()), port, 0) };
+    let connect = unsafe { WinHttpConnect(session, PCWSTR(host_wide.as_ptr()), port, 0) };
     if connect.is_null() {
         return Err(HttpError::Network(format!(
             "WinHttpConnect falhou (código {:?})",
@@ -155,6 +217,28 @@ pub fn post(
         )));
     }
     let request = WinHttpHandle(request);
+
+    // Timeout por requisição (thread-safe em sessão compartilhada) + bloqueio de redirects
+    let connect_timeout = timeout_ms.clamp(500, 6_000);
+    let rw_timeout = timeout_ms.clamp(1_000, 60_000);
+    let no_redirect: u32 = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+    unsafe {
+        let _ = WinHttpSetTimeouts(
+            request.0,
+            connect_timeout,
+            connect_timeout,
+            rw_timeout,
+            rw_timeout,
+        );
+        let _ = WinHttpSetOption(
+            Some(request.0),
+            WINHTTP_OPTION_REDIRECT_POLICY,
+            Some(std::slice::from_raw_parts(
+                (&no_redirect as *const u32) as *const u8,
+                std::mem::size_of::<u32>(),
+            )),
+        );
+    }
 
     if !headers.is_empty() {
         let mut header_str = String::new();
@@ -209,7 +293,8 @@ pub fn post(
         .map_err(|e| HttpError::Network(format!("Falha ao ler status HTTP: {e}")))?;
     }
 
-    let mut response_bytes = Vec::new();
+    let mut response_bytes = Vec::with_capacity(4096);
+    let mut chunk = [0u8; READ_CHUNK_SIZE];
     loop {
         let mut available: u32 = 0;
         unsafe {
@@ -219,19 +304,22 @@ pub fn post(
         if available == 0 {
             break;
         }
-        let mut chunk = vec![0u8; available as usize];
+        let to_read = (available as usize).min(READ_CHUNK_SIZE) as u32;
         let mut read: u32 = 0;
         unsafe {
             WinHttpReadData(
                 request.0,
                 chunk.as_mut_ptr() as *mut c_void,
-                available,
+                to_read,
                 &mut read,
             )
             .map_err(|e| HttpError::Network(format!("Falha ao ler resposta: {e}")))?;
         }
         if read == 0 {
             break;
+        }
+        if response_bytes.len() + (read as usize) > MAX_RESPONSE_BYTES {
+            return Err(HttpError::ResponseTooLarge);
         }
         response_bytes.extend_from_slice(&chunk[..read as usize]);
     }
@@ -241,4 +329,17 @@ pub fn post(
         status: status_code as u16,
         body,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_crlf_header_injection() {
+        assert!(validate_header("x-goog-api-key", "AIza123\r\nX-Evil: 1").is_err());
+        assert!(validate_header("x-goog-api-key", "AIza123\nEvil").is_err());
+        assert!(validate_header("Bad:Header", "val").is_err());
+        assert!(validate_header("x-goog-api-key", "AIza_valid-Key.123").is_ok());
+    }
 }

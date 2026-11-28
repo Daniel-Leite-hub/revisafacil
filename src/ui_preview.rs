@@ -198,6 +198,10 @@ pub fn show_preview(
         bg_brush: unsafe { CreateSolidBrush(COLORREF(0x00F6F6F6)) },
     });
     let state_ptr = Box::into_raw(state);
+    let mut payload = CreatePayload {
+        ptr: state_ptr,
+        taken: false,
+    };
 
     let title = to_wide("RevisaFácil");
     let hwnd = unsafe {
@@ -213,7 +217,7 @@ pub fn show_preview(
             None,
             None,
             hinstance,
-            Some(state_ptr as *const _),
+            Some((&mut payload as *mut CreatePayload) as *const _),
         )
     };
 
@@ -226,11 +230,16 @@ pub fn show_preview(
             let _ = SetForegroundWindow(hwnd);
         }
         start_revision_worker(hwnd, unsafe { &mut *state_ptr });
-    } else {
+    } else if !payload.taken {
         unsafe {
             drop(Box::from_raw(state_ptr));
         }
     }
+}
+
+struct CreatePayload {
+    ptr: *mut PreviewState,
+    taken: bool,
 }
 
 fn clamp_to_monitor(pt: POINT, w: i32, h: i32) -> (i32, i32) {
@@ -376,7 +385,9 @@ unsafe extern "system" fn preview_wnd_proc(
     match msg {
         WM_CREATE => {
             let cs = &*(lparam.0 as *const windows::Win32::UI::WindowsAndMessaging::CREATESTRUCTW);
-            let state_ptr = cs.lpCreateParams as *mut PreviewState;
+            let payload = &mut *(cs.lpCreateParams as *mut CreatePayload);
+            payload.taken = true;
+            let state_ptr = payload.ptr;
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, state_ptr as isize);
             let state = &mut *state_ptr;
 

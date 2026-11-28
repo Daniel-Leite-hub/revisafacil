@@ -22,6 +22,7 @@ use windows::Win32::UI::HiDpi::GetDpiForSystem;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, SetFocus, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
 };
+use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GetAncestor, GetSystemMetrics,
     GetWindowLongPtrW, GetWindowTextLengthW, GetWindowTextW, LoadCursorW, MessageBoxW,
@@ -29,10 +30,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SetWindowTextW, ShowWindow, BM_GETCHECK, BM_SETCHECK, BS_AUTOCHECKBOX, BS_DEFPUSHBUTTON,
     BS_PUSHBUTTON, CBS_DROPDOWN, CBS_DROPDOWNLIST, CB_ADDSTRING, CB_GETCURSEL, CB_SETCURSEL,
     CS_HREDRAW, CS_VREDRAW, ES_AUTOHSCROLL, ES_PASSWORD, ES_READONLY, GA_ROOT, GWLP_USERDATA,
-    HMENU, IDC_ARROW, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, SM_CXSCREEN, SM_CYSCREEN,
-    SW_HIDE, SW_SHOW, WM_CLOSE, WM_COMMAND, WM_CREATE, WM_CTLCOLORSTATIC, WM_DESTROY, WM_KEYDOWN,
-    WM_NOTIFY, WM_SETFONT, WM_SYSKEYDOWN, WNDCLASSW, WS_CAPTION, WS_CHILD, WS_CLIPSIBLINGS,
-    WS_EX_CLIENTEDGE, WS_OVERLAPPED, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE,
+    HMENU, IDC_ARROW, IDYES, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MB_YESNO, SM_CXSCREEN,
+    SM_CYSCREEN, SW_HIDE, SW_SHOW, SW_SHOWNORMAL, WM_CLOSE, WM_COMMAND, WM_CREATE,
+    WM_CTLCOLORSTATIC, WM_DESTROY, WM_KEYDOWN, WM_NOTIFY, WM_SETFONT, WM_SYSKEYDOWN, WNDCLASSW,
+    WS_CAPTION, WS_CHILD, WS_CLIPSIBLINGS, WS_EX_CLIENTEDGE, WS_OVERLAPPED, WS_SYSMENU,
+    WS_TABSTOP, WS_VISIBLE,
 };
 
 const SETTINGS_CLASS: PCWSTR = w!("RevisaFacilSettingsWnd");
@@ -53,6 +55,7 @@ const ID_BTN_TEST: usize = 3010;
 const ID_BTN_RESET_KEYS: usize = 3011;
 const ID_BTN_SAVE: usize = 3012;
 const ID_BTN_CANCEL: usize = 3013;
+const ID_BTN_API_HELP: usize = 3014;
 
 const ID_HK_EDIT_BASE: usize = 3100;
 const ID_HK_REC_BASE: usize = 3110;
@@ -332,6 +335,10 @@ pub fn show_settings(main_hwnd: HWND, config: Arc<Mutex<AppConfig>>) {
         tab_page_brush: unsafe { CreateSolidBrush(COLORREF(0x00FFFFFF)) },
     });
     let state_ptr = Box::into_raw(state);
+    let mut payload = SettingsCreatePayload {
+        ptr: state_ptr,
+        taken: false,
+    };
 
     let title = to_wide("RevisaFácil — Configurações");
     let hwnd = unsafe {
@@ -347,7 +354,7 @@ pub fn show_settings(main_hwnd: HWND, config: Arc<Mutex<AppConfig>>) {
             None,
             None,
             hinst,
-            Some(state_ptr as *const _),
+            Some((&mut payload as *mut SettingsCreatePayload) as *const _),
         )
     };
 
@@ -359,11 +366,16 @@ pub fn show_settings(main_hwnd: HWND, config: Arc<Mutex<AppConfig>>) {
             let _ = ShowWindow(hwnd, SW_SHOW);
             let _ = SetForegroundWindow(hwnd);
         }
-    } else {
+    } else if !payload.taken {
         unsafe {
             drop(Box::from_raw(state_ptr));
         }
     }
+}
+
+struct SettingsCreatePayload {
+    ptr: *mut SettingsState,
+    taken: bool,
 }
 
 fn read_form_into_config(state: &SettingsState, base: &AppConfig) -> AppConfig {
@@ -403,7 +415,9 @@ unsafe extern "system" fn settings_wnd_proc(
     match msg {
         WM_CREATE => {
             let cs = &*(lparam.0 as *const windows::Win32::UI::WindowsAndMessaging::CREATESTRUCTW);
-            let state_ptr = cs.lpCreateParams as *mut SettingsState;
+            let payload = &mut *(cs.lpCreateParams as *mut SettingsCreatePayload);
+            payload.taken = true;
+            let state_ptr = payload.ptr;
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, state_ptr as isize);
             let state = &mut *state_ptr;
 
@@ -458,11 +472,11 @@ unsafe extern "system" fn settings_wnd_proc(
             let lbl1 = CreateWindowExW(
                 Default::default(),
                 w!("STATIC"),
-                w!("Chave API Gemini (grátis em aistudio.google.com/apikey):"),
+                w!("Chave API Gemini (criptografada no Windows):"),
                 WS_CHILD | WS_VISIBLE,
                 px,
                 s(52),
-                inner_w,
+                inner_w - s(96),
                 s(18),
                 hwnd,
                 None,
@@ -472,6 +486,27 @@ unsafe extern "system" fn settings_wnd_proc(
             .unwrap_or_default();
             apply_font(lbl1, state.font_bold);
             state.tab_controls[0].push(lbl1);
+
+            let btn_help = CreateWindowExW(
+                Default::default(),
+                w!("BUTTON"),
+                w!("Como obter?"),
+                WS_CHILD
+                    | WS_VISIBLE
+                    | WS_TABSTOP
+                    | windows::Win32::UI::WindowsAndMessaging::WINDOW_STYLE(BS_PUSHBUTTON as u32),
+                px + inner_w - s(92),
+                s(48),
+                s(92),
+                s(22),
+                hwnd,
+                HMENU(ID_BTN_API_HELP as *mut _),
+                hinst,
+                None,
+            )
+            .unwrap_or_default();
+            apply_font(btn_help, state.font_normal);
+            state.tab_controls[0].push(btn_help);
 
             let edit_key = CreateWindowExW(
                 WS_EX_CLIENTEDGE,
@@ -1032,6 +1067,34 @@ unsafe extern "system" fn settings_wnd_proc(
                 }
 
                 match id {
+                    ID_BTN_API_HELP => {
+                        let guide = to_wide(concat!(
+                            "Como obter sua chave gratuita da API Gemini (2 minutos):\n\n",
+                            "1. Acesse: https://aistudio.google.com/apikey\n",
+                            "2. Entre com sua conta Google\n",
+                            "3. Clique em \"Create API key\" (Criar chave de API)\n",
+                            "4. Copie a chave (começa com AIza...) e cole aqui\n\n",
+                            "Sua chave é salva criptografada com Windows DPAPI.\n\n",
+                            "Deseja abrir a página do Google AI Studio no navegador agora?"
+                        ));
+                        let title = to_wide("RevisaFácil — Tutorial da Chave API");
+                        let choice = MessageBoxW(
+                            hwnd,
+                            PCWSTR(guide.as_ptr()),
+                            PCWSTR(title.as_ptr()),
+                            MB_YESNO | MB_ICONINFORMATION,
+                        );
+                        if choice == IDYES {
+                            let _ = ShellExecuteW(
+                                hwnd,
+                                w!("open"),
+                                w!("https://aistudio.google.com/apikey"),
+                                PCWSTR::null(),
+                                PCWSTR::null(),
+                                SW_SHOWNORMAL,
+                            );
+                        }
+                    }
                     ID_BTN_TOGGLE_KEY => {
                         state.key_visible = !state.key_visible;
                         let ch = if state.key_visible { 0usize } else { '*' as usize };
@@ -1100,6 +1163,24 @@ unsafe extern "system" fn settings_wnd_proc(
                             let base = state.config.lock().map(|g| g.clone()).unwrap_or_default();
                             read_form_into_config(state, &base)
                         };
+
+                        if !updated.languagetool_url.is_empty()
+                            && !revisafacil::offline::is_safe_languagetool_url(
+                                &updated.languagetool_url,
+                            )
+                        {
+                            let w_warn = to_wide(
+                                "Por segurança, a URL do LanguageTool aceita apenas http://localhost (127.0.0.1 / [::1]) ou https://.\n\nCorrija a URL na aba Avançado ou deixe em branco.",
+                            );
+                            let w_title = to_wide("RevisaFácil — URL não permitida");
+                            let _ = MessageBoxW(
+                                hwnd,
+                                PCWSTR(w_warn.as_ptr()),
+                                PCWSTR(w_title.as_ptr()),
+                                MB_OK | MB_ICONWARNING,
+                            );
+                            return LRESULT(0);
+                        }
 
                         if let Err(err) = startup::set_autostart(updated.start_with_windows) {
                             let w_err = to_wide(&format!(

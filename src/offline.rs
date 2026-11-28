@@ -1,6 +1,7 @@
 use crate::http_win;
 use regex::{Captures, Regex};
 use serde::Deserialize;
+use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 use windows::core::{HSTRING, PWSTR, w};
 use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
@@ -22,13 +23,13 @@ pub struct OfflineResult {
 }
 
 /// Motor gramatical clássico 100% offline:
-/// 1) Opcional: LanguageTool local (se configurado e ativo em localhost)
-/// 2) Regras gramaticais clássicas PT-BR + ortografia de gafes comuns
+/// 1) Opcional: LanguageTool local (somente loopback HTTP ou HTTPS)
+/// 2) Regras gramaticais PT-BR (expressões multi-palavra) + dicionário O(1) em passagem única
 /// 3) Windows Spell Checking API nativa (pt-BR) — zero dependências extras
 /// 4) Tipografia e capitalização de frases
 pub fn revise_offline(text: &str, languagetool_url: &str) -> OfflineResult {
     let lt_url = languagetool_url.trim();
-    if !lt_url.is_empty() {
+    if !lt_url.is_empty() && is_safe_languagetool_url(lt_url) {
         if let Ok((revised, count)) = try_languagetool_local(text, lt_url) {
             return OfflineResult {
                 text: revised,
@@ -57,13 +58,33 @@ pub fn revise_offline(text: &str, languagetool_url: &str) -> OfflineResult {
     }
 }
 
+/// Permite apenas `http://` em loopback (`localhost`, `127.0.0.1`, `[::1]`) ou `https://`,
+/// evitando envio acidental de mensagens privadas em texto puro pela internet.
+pub fn is_safe_languagetool_url(url: &str) -> bool {
+    let lower = url.trim().to_ascii_lowercase();
+    if lower.starts_with("https://") {
+        return lower.len() > "https://".len();
+    }
+    if let Some(rest) = lower.strip_prefix("http://") {
+        let authority = rest.split('/').next().unwrap_or("");
+        return authority == "localhost"
+            || authority.starts_with("localhost:")
+            || authority == "127.0.0.1"
+            || authority.starts_with("127.0.0.1:")
+            || authority == "[::1]"
+            || authority.starts_with("[::1]:");
+    }
+    false
+}
+
 struct CompiledRule {
     regex: Regex,
     replacement: &'static str,
     preserve_case: bool,
 }
 
-fn ptbr_rules() -> &'static Vec<CompiledRule> {
+/// Apenas regras multi-palavra/contextuais ficam como Regex (~23 DFAs enxutos).
+fn ptbr_phrase_rules() -> &'static Vec<CompiledRule> {
     static RULES: OnceLock<Vec<CompiledRule>> = OnceLock::new();
     RULES.get_or_init(|| {
         let defs: &[(&str, &str, bool)] = &[
@@ -77,15 +98,18 @@ fn ptbr_rules() -> &'static Vec<CompiledRule> {
             (r"(?i)\ba gente fizemos\b", "a gente fez", true),
             (r"(?i)\ba gente queremos\b", "a gente quer", true),
             (r"(?i)\ba gente precisamos\b", "a gente precisa", true),
-            (r"(?i)\ba gente sabiamos\b", "a gente sabia", true),
-            (r"(?i)\ba gente sabíamos\b", "a gente sabia", true),
+            (r"(?i)\ba gente sab[ií]amos\b", "a gente sabia", true),
             (r"(?i)\ba gente conseguimos\b", "a gente consegue", true),
             // "agente" usado como sujeito no lugar de "a gente"
-            (r"(?i)\bagente (vai|pode|precisa|tem|está|esta|consegue|fez|quer|fica|combinou|conversa|fala)\b", "a gente $1", true),
+            (
+                r"(?i)\bagente (vai|pode|precisa|tem|está|esta|consegue|fez|quer|fica|combinou|conversa|fala)\b",
+                "a gente $1",
+                true,
+            ),
             // "pra mim / para mim" + verbo no infinitivo -> "para eu"
             (
-                r"(?i)\b(para|pra) mim (fazer|ver|ir|dizer|falar|mandar|enviar|saber|entender|ajudar|conseguir|ter|dar|ficar|resolver|olhar|confirmar|verificar|entregar|responder|revisar|ler|escrever|participar|entrar|sair|voltar|começar|comecar|terminar|usar|testar)\b",
-                "para eu $2",
+                r"(?i)\b(?:para|pra) mim (fazer|ver|ir|dizer|falar|mandar|enviar|saber|entender|ajudar|conseguir|ter|dar|ficar|resolver|olhar|confirmar|verificar|entregar|responder|revisar|ler|escrever|participar|entrar|sair|voltar|começar|comecar|terminar|usar|testar)\b",
+                "para eu $1",
                 true,
             ),
             // Verbo impessoal "fazer" indicando tempo decorrido
@@ -107,129 +131,14 @@ fn ptbr_rules() -> &'static Vec<CompiledRule> {
                 true,
             ),
             // Locuções e expressões clássicas
-            (r"(?i)\bnada haver\b", "nada a ver", true),
-            (r"(?i)\btudo haver\b", "tudo a ver", true),
-            (r"(?i)\btem haver\b", "tem a ver", true),
-            (r"(?i)\btêm haver\b", "têm a ver", true),
-            (r"(?i)\bconcerteza\b", "com certeza", true),
-            (r"(?i)\bderrepente\b", "de repente", true),
-            (r"(?i)\bapartir\b", "a partir", true),
-            (r"(?i)\bporisso\b", "por isso", true),
-            (r"(?i)\bporfavor\b", "por favor", true),
-            (r"(?i)\bcomigo mesmo\b", "comigo mesmo", false),
-            (r"(?i)\bbem vindo\b", "bem-vindo", true),
-            (r"(?i)\bbem vinda\b", "bem-vinda", true),
-            (r"(?i)\bbem vindos\b", "bem-vindos", true),
-            (r"(?i)\bbem vindas\b", "bem-vindas", true),
+            (r"(?i)\b(nada|tudo|tem|têm) haver\b", "$1 a ver", true),
+            (r"(?i)\bbem (vind[oa]s?)\b", "bem-$1", true),
             (r"(?i)\bdia-a-dia\b", "dia a dia", true),
-            (r"(?i)\bmeia (cansada|difícil|dificil|confusa|estranha|ocupada|corrida|atrasada|complicada)\b", "meio $1", true),
-            // Erros lexicais muito comuns em PT-BR
-            (r"(?i)\bmenas\b", "menos", true),
-            (r"(?i)\bseje\b", "seja", true),
-            (r"(?i)\besteje\b", "esteja", true),
-            (r"(?i)\bsejem\b", "sejam", true),
-            (r"(?i)\bestejem\b", "estejam", true),
-            (r"(?i)\bprevilégio\b", "privilégio", true),
-            (r"(?i)\bprevilegio\b", "privilégio", true),
-            (r"(?i)\bbenificente\b", "beneficente", true),
-            (r"(?i)\bprobrema\b", "problema", true),
-            (r"(?i)\bpobrema\b", "problema", true),
-            (r"(?i)\badivogado\b", "advogado", true),
-            (r"(?i)\benvio em anexo\b", "envio em anexo", false),
-            (r"(?i)\bimprimir\b", "imprimir", false),
-            // Gafes comuns em chat/tech/trabalho
-            (r"(?i)\bmause\b", "mouse", true),
-            (r"(?i)\bclassrom\b", "Classroom", false),
-            (r"(?i)\bclasroom\b", "Classroom", false),
-            (r"(?i)\bwhatsap\b", "WhatsApp", false),
-            (r"(?i)\bwatsapp\b", "WhatsApp", false),
-            (r"(?i)\bwatzap\b", "WhatsApp", false),
-            (r"(?i)\becolho\b", "escolho", true),
-            (r"(?i)\becolha\b", "escolha", true),
-            // Palavras frequentemente escritas sem acento (sem ambiguidade)
-            (r"(?i)\bnao\b", "não", true),
-            (r"(?i)\bvoce\b", "você", true),
-            (r"(?i)\bvoces\b", "vocês", true),
-            (r"(?i)\btambem\b", "também", true),
-            (r"(?i)\bentao\b", "então", true),
-            (r"(?i)\bporem\b", "porém", true),
-            (r"(?i)\balem\b", "além", true),
-            (r"(?i)\batraves\b", "através", true),
-            (r"(?i)\bdisponivel\b", "disponível", true),
-            (r"(?i)\bdisponiveis\b", "disponíveis", true),
-            (r"(?i)\bpossivel\b", "possível", true),
-            (r"(?i)\bimpossivel\b", "impossível", true),
-            (r"(?i)\bhorario\b", "horário", true),
-            (r"(?i)\bhorarios\b", "horários", true),
-            (r"(?i)\breuniao\b", "reunião", true),
-            (r"(?i)\breunioes\b", "reuniões", true),
-            (r"(?i)\binformacao\b", "informação", true),
-            (r"(?i)\binformacoes\b", "informações", true),
-            (r"(?i)\batencao\b", "atenção", true),
-            (r"(?i)\bduvida\b", "dúvida", true),
-            (r"(?i)\bduvidas\b", "dúvidas", true),
-            (r"(?i)\bproximo\b", "próximo", true),
-            (r"(?i)\bproxima\b", "próxima", true),
-            (r"(?i)\bproximos\b", "próximos", true),
-            (r"(?i)\bproximas\b", "próximas", true),
-            (r"(?i)\brevisao\b", "revisão", true),
-            (r"(?i)\bcorrecao\b", "correção", true),
-            (r"(?i)\bcorrecoes\b", "correções", true),
-            (r"(?i)\bquestao\b", "questão", true),
-            (r"(?i)\bquestoes\b", "questões", true),
-            (r"(?i)\bsituacao\b", "situação", true),
-            (r"(?i)\bsituacoes\b", "situações", true),
-            (r"(?i)\bsolucao\b", "solução", true),
-            (r"(?i)\bsolucoes\b", "soluções", true),
-            (r"(?i)\batualizacao\b", "atualização", true),
-            (r"(?i)\batualizacoes\b", "atualizações", true),
-            (r"(?i)\bconfirmacao\b", "confirmação", true),
-            (r"(?i)\bavaliacao\b", "avaliação", true),
-            (r"(?i)\bcomunicacao\b", "comunicação", true),
-            (r"(?i)\bapresentacao\b", "apresentação", true),
-            (r"(?i)\bexplicacao\b", "explicação", true),
-            (r"(?i)\bobservacao\b", "observação", true),
-            (r"(?i)\bobservacoes\b", "observações", true),
-            (r"(?i)\brelatorio\b", "relatório", true),
-            (r"(?i)\brelatorios\b", "relatórios", true),
-            (r"(?i)\bnecessario\b", "necessário", true),
-            (r"(?i)\bnecessaria\b", "necessária", true),
-            (r"(?i)\bnecessarios\b", "necessários", true),
-            (r"(?i)\bnecessarias\b", "necessárias", true),
-            (r"(?i)\bfacil\b", "fácil", true),
-            (r"(?i)\bdificil\b", "difícil", true),
-            (r"(?i)\brapido\b", "rápido", true),
-            (r"(?i)\brapida\b", "rápida", true),
-            (r"(?i)\butil\b", "útil", true),
-            (r"(?i)\bultimo\b", "último", true),
-            (r"(?i)\bultima\b", "última", true),
-            (r"(?i)\bnumero\b", "número", true),
-            (r"(?i)\bnumeros\b", "números", true),
-            (r"(?i)\bcodigo\b", "código", true),
-            (r"(?i)\bcodigos\b", "códigos", true),
-            (r"(?i)\bpagina\b", "página", true),
-            (r"(?i)\bpaginas\b", "páginas", true),
-            (r"(?i)\bperiodo\b", "período", true),
-            (r"(?i)\bconteudo\b", "conteúdo", true),
-            (r"(?i)\bconteudos\b", "conteúdos", true),
-            (r"(?i)\bvoce\b", "você", true),
-            (r"(?i)\balguem\b", "alguém", true),
-            (r"(?i)\bninguem\b", "ninguém", true),
-            (r"(?i)\bja\b", "já", true),
-            (r"(?i)\bate\b", "até", true),
-            (r"(?i)\bso\b", "só", true),
-            // Abreviações de chat em textos formais
-            (r"(?i)\bvc\b", "você", true),
-            (r"(?i)\bvcs\b", "vocês", true),
-            (r"(?i)\btbm\b", "também", true),
-            (r"(?i)\btb\b", "também", true),
-            (r"(?i)\bobg\b", "obrigado", true),
-            (r"(?i)\bpfv\b", "por favor", true),
-            (r"(?i)\bpfvr\b", "por favor", true),
-            (r"(?i)\bqnd\b", "quando", true),
-            (r"(?i)\bqdo\b", "quando", true),
-            (r"(?i)\bmsg\b", "mensagem", true),
-            (r"(?i)\bmsgs\b", "mensagens", true),
+            (
+                r"(?i)\bmeia (cansada|difícil|dificil|confusa|estranha|ocupada|corrida|atrasada|complicada)\b",
+                "meio $1",
+                true,
+            ),
             // "por que?" no final de frase -> "por quê?"
             (r"(?i)\bpor que([?!])", "por quê$1", true),
         ];
@@ -246,9 +155,144 @@ fn ptbr_rules() -> &'static Vec<CompiledRule> {
     })
 }
 
+/// Dicionário O(1) para substituições de palavra única em uma única passagem (economiza ~100 Regex DFAs).
+fn single_word_fixes() -> &'static HashMap<&'static str, (&'static str, bool)> {
+    static MAP: OnceLock<HashMap<&'static str, (&'static str, bool)>> = OnceLock::new();
+    MAP.get_or_init(|| {
+        let pairs: &[(&str, &str, bool)] = &[
+            // Junções indevidas
+            ("concerteza", "com certeza", true),
+            ("derrepente", "de repente", true),
+            ("apartir", "a partir", true),
+            ("porisso", "por isso", true),
+            ("porfavor", "por favor", true),
+            // Erros lexicais muito comuns em PT-BR
+            ("menas", "menos", true),
+            ("seje", "seja", true),
+            ("esteje", "esteja", true),
+            ("sejem", "sejam", true),
+            ("estejem", "estejam", true),
+            ("previlégio", "privilégio", true),
+            ("previlegio", "privilégio", true),
+            ("benificente", "beneficente", true),
+            ("probrema", "problema", true),
+            ("pobrema", "problema", true),
+            ("adivogado", "advogado", true),
+            // Gafes comuns em chat/tech/trabalho
+            ("mause", "mouse", true),
+            ("classrom", "Classroom", false),
+            ("clasroom", "Classroom", false),
+            ("whatsap", "WhatsApp", false),
+            ("watsapp", "WhatsApp", false),
+            ("watzap", "WhatsApp", false),
+            ("ecolho", "escolho", true),
+            ("ecolha", "escolha", true),
+            // Palavras frequentemente escritas sem acento (sem ambiguidade)
+            ("nao", "não", true),
+            ("voce", "você", true),
+            ("voces", "vocês", true),
+            ("tambem", "também", true),
+            ("entao", "então", true),
+            ("porem", "porém", true),
+            ("alem", "além", true),
+            ("atraves", "através", true),
+            ("disponivel", "disponível", true),
+            ("disponiveis", "disponíveis", true),
+            ("possivel", "possível", true),
+            ("impossivel", "impossível", true),
+            ("horario", "horário", true),
+            ("horarios", "horários", true),
+            ("reuniao", "reunião", true),
+            ("reunioes", "reuniões", true),
+            ("informacao", "informação", true),
+            ("informacoes", "informações", true),
+            ("atencao", "atenção", true),
+            ("duvida", "dúvida", true),
+            ("duvidas", "dúvidas", true),
+            ("proximo", "próximo", true),
+            ("proxima", "próxima", true),
+            ("proximos", "próximos", true),
+            ("proximas", "próximas", true),
+            ("revisao", "revisão", true),
+            ("correcao", "correção", true),
+            ("correcoes", "correções", true),
+            ("questao", "questão", true),
+            ("questoes", "questões", true),
+            ("situacao", "situação", true),
+            ("situacoes", "situações", true),
+            ("solucao", "solução", true),
+            ("solucoes", "soluções", true),
+            ("atualizacao", "atualização", true),
+            ("atualizacoes", "atualizações", true),
+            ("confirmacao", "confirmação", true),
+            ("avaliacao", "avaliação", true),
+            ("comunicacao", "comunicação", true),
+            ("apresentacao", "apresentação", true),
+            ("explicacao", "explicação", true),
+            ("observacao", "observação", true),
+            ("observacoes", "observações", true),
+            ("relatorio", "relatório", true),
+            ("relatorios", "relatórios", true),
+            ("necessario", "necessário", true),
+            ("necessaria", "necessária", true),
+            ("necessarios", "necessários", true),
+            ("necessarias", "necessárias", true),
+            ("facil", "fácil", true),
+            ("dificil", "difícil", true),
+            ("rapido", "rápido", true),
+            ("rapida", "rápida", true),
+            ("util", "útil", true),
+            ("ultimo", "último", true),
+            ("ultima", "última", true),
+            ("numero", "número", true),
+            ("numeros", "números", true),
+            ("codigo", "código", true),
+            ("codigos", "códigos", true),
+            ("pagina", "página", true),
+            ("paginas", "páginas", true),
+            ("periodo", "período", true),
+            ("conteudo", "conteúdo", true),
+            ("conteudos", "conteúdos", true),
+            ("alguem", "alguém", true),
+            ("ninguem", "ninguém", true),
+            ("ja", "já", true),
+            ("ate", "até", true),
+            ("so", "só", true),
+            // Abreviações de chat em textos formais
+            ("vc", "você", true),
+            ("vcs", "vocês", true),
+            ("tbm", "também", true),
+            ("tb", "também", true),
+            ("obg", "obrigado", true),
+            ("pfv", "por favor", true),
+            ("pfvr", "por favor", true),
+            ("qnd", "quando", true),
+            ("qdo", "quando", true),
+            ("msg", "mensagem", true),
+            ("msgs", "mensagens", true),
+        ];
+        pairs.iter().map(|&(k, v, c)| (k, (v, c))).collect()
+    })
+}
+
+fn word_tokenizer() -> &'static Regex {
+    static WORD_RE: OnceLock<Regex> = OnceLock::new();
+    WORD_RE.get_or_init(|| Regex::new(r"\b[A-Za-zÀ-ÿ]+\b").unwrap())
+}
+
 fn match_case(original: &str, replacement: &str) -> String {
-    let letters: Vec<char> = original.chars().filter(|c| c.is_alphabetic()).collect();
-    if !letters.is_empty() && letters.iter().all(|c| c.is_uppercase()) && letters.len() > 1 {
+    let mut alpha_count = 0usize;
+    let mut all_upper = true;
+    for c in original.chars() {
+        if c.is_alphabetic() {
+            alpha_count += 1;
+            if !c.is_uppercase() {
+                all_upper = false;
+                break;
+            }
+        }
+    }
+    if alpha_count > 1 && all_upper {
         return replacement.to_uppercase();
     }
     if let Some(first) = original.chars().next() {
@@ -266,7 +310,11 @@ fn apply_ptbr_rules(input: &str) -> (String, usize) {
     let mut current = input.to_string();
     let mut changes = 0usize;
 
-    for rule in ptbr_rules() {
+    // 1. Regras multi-palavra (concordância e locuções)
+    for rule in ptbr_phrase_rules() {
+        if !rule.regex.is_match(&current) {
+            continue;
+        }
         let mut rule_changed = false;
         let next = rule.regex.replace_all(&current, |caps: &Captures| {
             let full = caps.get(0).map(|m| m.as_str()).unwrap_or("");
@@ -288,22 +336,55 @@ fn apply_ptbr_rules(input: &str) -> (String, usize) {
         }
     }
 
+    // 2. Substituições de palavra única em passagem única O(1) por token
+    let map = single_word_fixes();
+    let mut word_changed = false;
+    let next = word_tokenizer().replace_all(&current, |caps: &Captures| {
+        let word = caps.get(0).map(|m| m.as_str()).unwrap_or("");
+        let lower = word.to_lowercase();
+        if let Some(&(rep, keep_case)) = map.get(lower.as_str()) {
+            let final_rep = if keep_case {
+                match_case(word, rep)
+            } else {
+                rep.to_string()
+            };
+            if final_rep != word {
+                word_changed = true;
+                changes += 1;
+            }
+            final_rep
+        } else {
+            word.to_string()
+        }
+    });
+    if word_changed {
+        current = next.into_owned();
+    }
+
     (current, changes)
 }
 
-const PROTECTED_WORDS: &[&str] = &[
-    "classroom", "whatsapp", "gmail", "outlook", "teams", "slack", "discord", "zoom", "meet",
-    "drive", "docs", "sheets", "slides", "linkedin", "github", "gitlab", "jira", "trello",
-    "notion", "figma", "canva", "telegram", "instagram", "youtube", "google", "microsoft",
-    "windows", "macos", "linux", "android", "iphone", "ipad", "excel", "powerpoint", "word",
-    "onedrive", "sharepoint", "chatgpt", "gemini", "claude", "mouse", "email", "link", "links",
-    "login", "logout", "upload", "download", "feedback", "sprint", "deploy", "backup", "deadline",
-    "briefing", "checklist", "dashboard", "design", "designer", "dev", "devs", "frontend",
-    "backend", "fullstack", "online", "offline", "site", "sites", "software", "hardware",
-    "startup", "status", "streaming", "template", "ticket", "tickets", "update", "webinar",
-    "wifi", "workshop", "zap", "print", "prints", "bug", "bugs", "app", "apps", "chat", "chats",
-    "call", "calls", "meeting", "ok", "prof", "profa", "revisafacil",
-];
+fn protected_words() -> &'static HashSet<&'static str> {
+    static SET: OnceLock<HashSet<&'static str>> = OnceLock::new();
+    SET.get_or_init(|| {
+        [
+            "classroom", "whatsapp", "gmail", "outlook", "teams", "slack", "discord", "zoom",
+            "meet", "drive", "docs", "sheets", "slides", "linkedin", "github", "gitlab", "jira",
+            "trello", "notion", "figma", "canva", "telegram", "instagram", "youtube", "google",
+            "microsoft", "windows", "macos", "linux", "android", "iphone", "ipad", "excel",
+            "powerpoint", "word", "onedrive", "sharepoint", "chatgpt", "gemini", "claude",
+            "mouse", "email", "link", "links", "login", "logout", "upload", "download",
+            "feedback", "sprint", "deploy", "backup", "deadline", "briefing", "checklist",
+            "dashboard", "design", "designer", "dev", "devs", "frontend", "backend", "fullstack",
+            "online", "offline", "site", "sites", "software", "hardware", "startup", "status",
+            "streaming", "template", "ticket", "tickets", "update", "webinar", "wifi",
+            "workshop", "zap", "print", "prints", "bug", "bugs", "app", "apps", "chat", "chats",
+            "call", "calls", "meeting", "ok", "prof", "profa", "revisafacil",
+        ]
+        .into_iter()
+        .collect()
+    })
+}
 
 fn strip_pt_accents(s: &str) -> String {
     s.chars()
@@ -346,7 +427,11 @@ fn levenshtein(a: &str, b: &str) -> usize {
 }
 
 /// Evita substituições absurdas do corretor ortográfico em nomes próprios ou estrangeirismos.
-fn is_safe_spell_suggestion(original: &str, suggestion: &str, is_mid_sentence_capitalized: bool) -> bool {
+fn is_safe_spell_suggestion(
+    original: &str,
+    suggestion: &str,
+    is_mid_sentence_capitalized: bool,
+) -> bool {
     if suggestion.contains(' ') && !original.contains(' ') {
         return false;
     }
@@ -355,43 +440,37 @@ fn is_safe_spell_suggestion(original: &str, suggestion: &str, is_mid_sentence_ca
     let dist = levenshtein(&a, &b);
     let len = a.chars().count();
 
-    // Diferença apenas de acentuação (ex: "informacao" -> "informação") é sempre segura
     if dist == 0 {
         return true;
     }
-    // Se for nome próprio capitalizado no meio da frase, não arriscar trocas lexicais
     if is_mid_sentence_capitalized {
         return false;
     }
     if len <= 4 {
         dist <= 1
-    } else if len <= 8 {
-        dist <= 2
     } else {
         dist <= 2
     }
 }
 
 fn is_skippable_token(word: &str, full_utf16: &[u16], start: usize, len: usize) -> bool {
-    if word.is_empty() || word.chars().count() <= 1 {
+    let char_count = word.chars().count();
+    if word.is_empty() || char_count <= 1 {
         return true;
     }
     let lower = word.to_lowercase();
-    if PROTECTED_WORDS.contains(&lower.as_str()) {
+    if protected_words().contains(lower.as_str()) {
         return true;
     }
-    // Ignora siglas curtas em maiúsculas (API, PDF, CPF, SQL, HTML, etc.)
-    if word.chars().all(|c| c.is_uppercase() || c.is_ascii_digit()) && word.chars().count() <= 6 {
+    if word.chars().all(|c| c.is_uppercase() || c.is_ascii_digit()) && char_count <= 6 {
         return true;
     }
-    // Ignora palavras com números ou símbolos típicos de código/URL/e-mail
     if word
         .chars()
         .any(|c| c.is_ascii_digit() || matches!(c, '@' | '/' | '\\' | '_' | ':'))
     {
         return true;
     }
-    // Verifica contexto imediato para não alterar URLs, e-mails, @menções ou #hashtags
     if start > 0 {
         if let Some(prev) = char::from_u32(full_utf16[start - 1] as u32) {
             if matches!(prev, '@' | '#' | '/' | '.' | '_') {
@@ -428,7 +507,6 @@ fn is_mid_sentence_capitalized(word: &str, full_utf16: &[u16], start: usize) -> 
 }
 
 /// Usa a Windows Spell Checking API nativa (`ISpellCheckerFactory`, pt-BR) via COM.
-/// Zero arquivos externos, zero JVM, execução em poucos milissegundos.
 fn apply_windows_spellcheck_ptbr(input: &str) -> (String, usize, bool) {
     if input.trim().is_empty() {
         return (input.to_string(), 0, false);
@@ -510,7 +588,6 @@ unsafe fn run_com_spellcheck(input: &str) -> Option<(String, usize, bool)> {
                 }
             })
         } else if action == CORRECTIVE_ACTION_DELETE {
-            // Palavra duplicada consecutiva (ex: "o o")
             Some(String::new())
         } else {
             None
@@ -535,7 +612,6 @@ unsafe fn run_com_spellcheck(input: &str) -> Option<(String, usize, bool)> {
         return Some((input.to_string(), 0, true));
     }
 
-    // Ordena do fim para o começo para não invalidar índices UTF-16
     edits.sort_by(|a, b| b.0.cmp(&a.0));
     let mut applied = 0usize;
     let mut last_start = usize::MAX;
@@ -572,25 +648,19 @@ fn apply_typography_and_caps(input: &str) -> (String, usize) {
     let mut fixes = 0usize;
     let mut s = input.to_string();
 
-    let s1 = re_multi.replace_all(&s, " ");
-    if s1 != s {
+    if re_multi.is_match(&s) {
+        s = re_multi.replace_all(&s, " ").into_owned();
         fixes += 1;
-        s = s1.into_owned();
+    }
+    if re_before.is_match(&s) {
+        s = re_before.replace_all(&s, "$1").into_owned();
+        fixes += 1;
+    }
+    if re_after.is_match(&s) {
+        s = re_after.replace_all(&s, "$1 $2").into_owned();
+        fixes += 1;
     }
 
-    let s2 = re_before.replace_all(&s, "$1");
-    if s2 != s {
-        fixes += 1;
-        s = s2.into_owned();
-    }
-
-    let s3 = re_after.replace_all(&s, "$1 $2");
-    if s3 != s {
-        fixes += 1;
-        s = s3.into_owned();
-    }
-
-    // Capitaliza início de cada linha/parágrafo e após . ! ? + espaço
     let mut out = String::with_capacity(s.len());
     let mut cap_next = true;
     let mut prev_was_sentence_end = false;
@@ -673,7 +743,6 @@ fn try_languagetool_local(text: &str, url: &str) -> Result<(String, usize), Stri
     let parsed: LtResponse =
         serde_json::from_str(&resp.body).map_err(|e| format!("JSON LT inválido: {e}"))?;
 
-    // LanguageTool usa offsets em caracteres Unicode
     let mut chars: Vec<char> = text.chars().collect();
     let mut edits: Vec<(usize, usize, Vec<char>)> = parsed
         .matches
@@ -726,10 +795,6 @@ mod tests {
     fn windows_native_ptbr_spellchecker_catches_general_typos() {
         let raw = "essa converssa esta exelente e muito importate";
         let res = revise_offline(raw, "");
-        println!(
-            "[offline] engine='{}' win_spell={} text='{}'",
-            res.engine_name, res.windows_spellcheck_used, res.text
-        );
         assert!(res.text.starts_with("Essa"), "got: {}", res.text);
         if res.windows_spellcheck_used {
             assert!(res.text.contains("conversa"), "got: {}", res.text);
@@ -746,5 +811,15 @@ mod tests {
         assert!(res.text.contains("Classroom"), "got: {}", res.text);
         assert!(res.text.contains("WhatsApp"), "got: {}", res.text);
         assert!(res.text.contains("Antigravity"), "got: {}", res.text);
+    }
+
+    #[test]
+    fn languagetool_url_blocks_unencrypted_remote_http() {
+        assert!(is_safe_languagetool_url("http://localhost:8081/v2/check"));
+        assert!(is_safe_languagetool_url("http://127.0.0.1:8081/v2/check"));
+        assert!(is_safe_languagetool_url("http://[::1]:8081/v2/check"));
+        assert!(is_safe_languagetool_url("https://meu-servidor.exemplo.com/v2/check"));
+        assert!(!is_safe_languagetool_url("http://exemplo.com/v2/check"));
+        assert!(!is_safe_languagetool_url("file:///C:/Windows/win.ini"));
     }
 }

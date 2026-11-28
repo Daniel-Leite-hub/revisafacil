@@ -1,4 +1,5 @@
 pub mod config;
+pub mod crypto;
 pub mod gemini;
 pub mod hotkey;
 pub mod http_win;
