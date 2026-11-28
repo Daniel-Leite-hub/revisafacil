@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1D4ED8"/>
+      <stop offset="55%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#0EA5E9"/>
+    </linearGradient>
+    <linearGradient id="glowGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+    </linearGradient>
+    <linearGradient id="sparkGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Modern Windows 11 Squircle Base -->
+  <rect x="14" y="14" width="228" height="228" rx="54" fill="url(#bgGrad)"/>
+  <rect x="18" y="18" width="220" height="110" rx="48" fill="url(#glowGrad)"/>
+  <rect x="14" y="14" width="228" height="228" rx="54" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="3"/>
+
+  <!-- Subtle text lines (document/message context) -->
+  <rect x="54" y="72" width="84" height="14" rx="7" fill="#FFFFFF" fill-opacity="0.32"/>
+  <rect x="54" y="100" width="60" height="14" rx="7" fill="#FFFFFF" fill-opacity="0.22"/>
+
+  <!-- Bold Checkmark / Proofread Stroke -->
+  <path d="M62 150 L106 192 L194 92"
+        fill="none"
+        stroke="#FFFFFF"
+        stroke-width="24"
+        stroke-linecap="round"
+        stroke-linejoin="round"/>
+
+  <!-- 4-point AI / Clarity Sparkle -->
+  <path d="M186 38 Q189 56 206 59 Q189 62 186 80 Q183 62 166 59 Q183 56 186 38 Z"
+        fill="url(#sparkGrad)"/>
+</svg>
