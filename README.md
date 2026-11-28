@@ -63,9 +63,9 @@ O RevisaFácil funciona **100% offline** sem chave, mas com uma chave gratuita d
 
 ---
 
-## Configuração Rápida
+## Instalação Rápida
 
-1. Baixe ou compile `revisafacil.exe` e execute.
+1. Baixe o **`revisafacil.exe`** na página de [**Releases**](https://github.com/Daniel-Leite-hub/revisafacil/releases/latest) e execute (não precisa instalar).
 2. Clique com o botão direito no ícone do **RevisaFácil** perto do relógio → **Configurações...**
 3. Na aba **Geral**, cole sua chave da API Gemini *(ou clique em **Como obter?** dentro do próprio app)*.
 4. Na aba **Atalhos**, personalize o gatilho de mouse e grave seus atalhos de teclado preferidos.
@@ -80,7 +80,7 @@ Requisitos: Windows 10/11, [Rust](https://rustup.rs/) (`x86_64-pc-windows-msvc`)
 
 ```powershell
 # 1. Clonar o repositório
-git clone https://github.com/SEU_USUARIO/revisafacil.git
+git clone https://github.com/Daniel-Leite-hub/revisafacil.git
 cd revisafacil
 
 # 2. Executar testes automatizados
