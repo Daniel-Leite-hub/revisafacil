@@ -4,6 +4,18 @@ Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [Unreleased]
+
+### Adicionado (Android)
+- Versão nativa para **Android (`android/`)** em **Kotlin + Jetpack Compose (Material 3)** com R8 (~1,5 MB), compatível a partir do Android 8.0 (`minSdk = 26`, `targetSdk = 36`).
+- Integração nativa ao **menu de seleção de texto (`ACTION_PROCESS_TEXT`)** com Bottom Sheet translúcido sobre o app atual, troca entre os 4 estilos (`Neutro`, `Casual`, `Trabalho`, `Formal`), `Ver original`, substituição automática em campos editáveis e modo opcional **Substituição direta**.
+- **Bloco nas Configurações Rápidas (*Quick Settings Tile*)** para revisar textos copiados em apps que ocultam o menu de seleção, sem serviços em segundo plano.
+- Suporte a **Compartilhar (`ACTION_SEND`)** + app principal em 2 abas simples (`Revisar` e `Ajustes`), sem histórico persistido no aparelho.
+- **Motor offline PT-BR compacto** combinando as regras gramaticais do Windows + **dicionário PT-BR embutido (~60.000 palavras, ~242 KB, licença MIT)** com proteção de nomes próprios/marcas + LanguageTool opcional (`http://` restrito a loopback ou `https://`).
+- Criptografia da chave API Gemini via **Android Keystore (`AES-256-GCM`)**, `allowBackup="false"`, `network_security_config.xml` e `data_extraction_rules.xml`.
+- *Adaptive Icon* oficial (incluindo versão monocromática Android 13+) + ícone do Quick Settings Tile.
+- Workflow de CI dedicado em `.github/workflows/android.yml` (testes unitários JVM + build APK release).
+
 ## [0.2.0] - 2026-11-28
 
 ### Adicionado

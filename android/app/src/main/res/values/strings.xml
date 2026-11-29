@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RevisaFácil</string>
+    <string name="process_text_label">RevisaFácil</string>
+    <string name="share_label">Revisar no RevisaFácil</string>
+    <string name="tile_label">RevisaFácil</string>
+</resources>

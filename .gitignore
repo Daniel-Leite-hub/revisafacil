@@ -4,10 +4,24 @@
 *.pdb
 *.exe
 
-# Local configs / secrets (never commit API keys)
+# Local configs / secrets (never commit API keys or signing keys)
 *config.json
 .env
 .env.*
+keystore.properties
+*.jks
+*.keystore
+
+# Android build artifacts
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
 
 # IDE / OS clutter
 .vscode/

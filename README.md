@@ -5,14 +5,16 @@
 <h1 align="center">RevisaFácil</h1>
 
 <p align="center">
-  <strong>Revisor gramatical e de estilo ultra-leve para Windows.</strong><br/>
-  Selecione qualquer texto em qualquer programa, acione o atalho e revise em segundos — online com <strong>Google Gemini</strong> ou automaticamente <strong>offline em PT-BR</strong>.
+  <strong>Revisor gramatical e de estilo ultra-leve para Windows e Android.</strong><br/>
+  Selecione qualquer texto em qualquer programa ou aplicativo, acione o atalho e revise em segundos — online com <strong>Google Gemini</strong> ou automaticamente <strong>offline em PT-BR</strong>.
 </p>
 
 <p align="center">
   <img alt="Platform Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows&logoColor=white" />
+  <img alt="Platform Android" src="https://img.shields.io/badge/Android-8.0%2B%20(Kotlin%20%2B%20Compose)-3DDC84?logo=android&logoColor=white" />
   <img alt="Built with Rust" src="https://img.shields.io/badge/Rust-Win32%20Nativo-orange?logo=rust&logoColor=white" />
-  <img alt="Binary Size" src="https://img.shields.io/badge/Execut%C3%A1vel-~1.3%20MB-2563EB" />
+  <img alt="Binary Size" src="https://img.shields.io/badge/Windows-~1.3%20MB-2563EB" />
+  <img alt="APK Size" src="https://img.shields.io/badge/Android-~1.5%20MB-0EA5E9" />
   <img alt="License MIT" src="https://img.shields.io/badge/Licen%C3%A7a-MIT-10B981" />
 </p>
 
@@ -94,11 +96,22 @@ O binário final com ícone e manifesto Windows 11 embutidos será gerado em `ta
 
 ---
 
+## Versão Android (`android/`)
+
+O RevisaFácil também conta com um aplicativo **100% nativo em Kotlin + Jetpack Compose (Material 3)** (~1,5 MB com R8) integrado diretamente ao **menu de seleção de texto do Android (`ACTION_PROCESS_TEXT`)**, **Compartilhar** e **Bloco nas Configurações Rápidas (*Quick Settings Tile*)** — sem serviços em segundo plano, com chave cifrada no **Android Keystore (`AES-256-GCM`)** e dicionário offline PT-BR embutido (~60.000 palavras).
+
+Veja as instruções de uso, compilação e assinatura de release em **[android/README.md](android/README.md)**.
+
+---
+
 ## Estrutura do Projeto
 
 ```text
 revisafacil/
-├── .github/workflows/ci.yml  # CI de testes e publicação automática de releases no Windows
+├── .github/workflows/
+│   ├── ci.yml                # CI de testes e publicação automática de releases no Windows
+│   └── android.yml           # CI de testes JVM e build do APK Android
+├── android/                  # Aplicativo nativo Android (Kotlin + Jetpack Compose + Material 3)
 ├── assets/                   # Identidade visual (SVG, PNG 256px, ICO multi-resolução e app.manifest)
 ├── src/
 │   ├── config.rs             # Persistência de configurações (%APPDATA%\RevisaFacil\config.json)
