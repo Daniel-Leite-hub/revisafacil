@@ -29,58 +29,78 @@ object OfflineReviser {
     private val phraseRules: List<PhraseRule> by lazy {
         listOf(
             // Concordâncias clássicas com "a gente"
-            PhraseRule(Regex("""(?i)\ba gente vamos\b"""), "a gente vai", true),
-            PhraseRule(Regex("""(?i)\ba gente fomos\b"""), "a gente foi", true),
-            PhraseRule(Regex("""(?i)\ba gente estamos\b"""), "a gente está", true),
-            PhraseRule(Regex("""(?i)\ba gente somos\b"""), "a gente é", true),
-            PhraseRule(Regex("""(?i)\ba gente temos\b"""), "a gente tem", true),
-            PhraseRule(Regex("""(?i)\ba gente podemos\b"""), "a gente pode", true),
-            PhraseRule(Regex("""(?i)\ba gente fizemos\b"""), "a gente fez", true),
-            PhraseRule(Regex("""(?i)\ba gente queremos\b"""), "a gente quer", true),
-            PhraseRule(Regex("""(?i)\ba gente precisamos\b"""), "a gente precisa", true),
-            PhraseRule(Regex("""(?i)\ba gente sab[ií]amos\b"""), "a gente sabia", true),
-            PhraseRule(Regex("""(?i)\ba gente conseguimos\b"""), "a gente consegue", true),
+            PhraseRule(Regex("""(?iu)\ba gente vamos\b"""), "a gente vai", true),
+            PhraseRule(Regex("""(?iu)\ba gente fomos\b"""), "a gente foi", true),
+            PhraseRule(Regex("""(?iu)\ba gente estamos\b"""), "a gente está", true),
+            PhraseRule(Regex("""(?iu)\ba gente somos\b"""), "a gente é", true),
+            PhraseRule(Regex("""(?iu)\ba gente temos\b"""), "a gente tem", true),
+            PhraseRule(Regex("""(?iu)\ba gente podemos\b"""), "a gente pode", true),
+            PhraseRule(Regex("""(?iu)\ba gente fizemos\b"""), "a gente fez", true),
+            PhraseRule(Regex("""(?iu)\ba gente queremos\b"""), "a gente quer", true),
+            PhraseRule(Regex("""(?iu)\ba gente precisamos\b"""), "a gente precisa", true),
+            PhraseRule(Regex("""(?iu)\ba gente sab[ií]amos\b"""), "a gente sabia", true),
+            PhraseRule(Regex("""(?iu)\ba gente conseguimos\b"""), "a gente consegue", true),
             // "agente" usado como sujeito no lugar de "a gente"
             PhraseRule(
-                Regex("""(?i)\bagente (vai|pode|precisa|tem|está|esta|consegue|fez|quer|fica|combinou|conversa|fala)\b"""),
+                Regex("""(?iu)\bagente (vai|pode|precisa|tem|está|esta|consegue|fez|quer|fica|combinou|conversa|fala)\b"""),
                 "a gente $1",
                 true,
             ),
             // "pra mim / para mim" + verbo no infinitivo -> "para eu"
             PhraseRule(
-                Regex("""(?i)\b(?:para|pra) mim (fazer|ver|ir|dizer|falar|mandar|enviar|saber|entender|ajudar|conseguir|ter|dar|ficar|resolver|olhar|confirmar|verificar|entregar|responder|revisar|ler|escrever|participar|entrar|sair|voltar|começar|comecar|terminar|usar|testar)\b"""),
+                Regex("""(?iu)\b(?:para|pra) mim (fazer|ver|ir|dizer|falar|mandar|enviar|saber|entender|ajudar|conseguir|ter|dar|ficar|resolver|olhar|confirmar|verificar|entregar|responder|revisar|ler|escrever|participar|entrar|sair|voltar|começar|comecar|terminar|usar|testar)\b"""),
                 "para eu $1",
                 true,
             ),
             // Verbo impessoal "fazer" indicando tempo decorrido
             PhraseRule(
-                Regex("""(?i)\bfazem (\d+|dois|duas|três|tres|quatro|cinco|seis|sete|oito|nove|dez|vários|varios|muitos|muitas|alguns|algumas|poucos|poucas) (anos|meses|dias|horas|semanas|minutos)\b"""),
+                Regex("""(?iu)\bfazem (\d+|dois|duas|três|tres|quatro|cinco|seis|sete|oito|nove|dez|vários|varios|muitos|muitas|alguns|algumas|poucos|poucas) (anos|meses|dias|horas|semanas|minutos)\b"""),
                 "faz $1 $2",
                 true,
             ),
-            PhraseRule(Regex("""(?i)\bfazem (anos|meses|dias|horas|semanas)\b"""), "faz $1", true),
+            PhraseRule(Regex("""(?iu)\bfazem (anos|meses|dias|horas|semanas)\b"""), "faz $1", true),
             // Verbo impessoal "haver" no sentido de existir
             PhraseRule(
-                Regex("""(?i)\bhaviam (\d+|muitas|muitos|várias|varias|vários|varios|algumas|alguns|poucas|poucos|dois|duas|três|tres|pessoas|problemas|erros|dúvidas|duvidas|questões|questoes)\b"""),
+                Regex("""(?iu)\bhaviam (\d+|muitas|muitos|várias|varias|vários|varios|algumas|alguns|poucas|poucos|dois|duas|três|tres|pessoas|problemas|erros|dúvidas|duvidas|questões|questoes)\b"""),
                 "havia $1",
                 true,
             ),
             PhraseRule(
-                Regex("""(?i)\bhouveram (problemas|erros|mudanças|mudancas|atrasos|alterações|alteracoes|dúvidas|duvidas|imprevistos|casos|situações|situacoes)\b"""),
+                Regex("""(?iu)\bhouveram (problemas|erros|mudanças|mudancas|atrasos|alterações|alteracoes|dúvidas|duvidas|imprevistos|casos|situações|situacoes)\b"""),
                 "houve $1",
                 true,
             ),
-            // Locuções e expressões clássicas
-            PhraseRule(Regex("""(?i)\b(nada|tudo|tem|têm) haver\b"""), "$1 a ver", true),
-            PhraseRule(Regex("""(?i)\bbem (vind[oa]s?)\b"""), "bem-$1", true),
-            PhraseRule(Regex("""(?i)\bdia-a-dia\b"""), "dia a dia", true),
+            // Locuções e expressões clássicas (Acordo Ortográfico / VOLP)
+            PhraseRule(Regex("""(?iu)\b(nada|tudo|tem|têm) haver\b"""), "$1 a ver", true),
+            PhraseRule(Regex("""(?iu)\bbem (vind[oa]s?)\b"""), "bem-$1", true),
+            PhraseRule(Regex("""(?iu)\bdia-a-dia\b"""), "dia a dia", true),
+            PhraseRule(Regex("""(?iu)(?<![A-Za-zÀ-ÿ])mão-de-obra(?![A-Za-zÀ-ÿ])"""), "mão de obra", true),
+            PhraseRule(Regex("""(?iu)\bfim-de-semana\b"""), "fim de semana", true),
+            PhraseRule(Regex("""(?iu)\bponto-de-vista\b"""), "ponto de vista", true),
+            // Crase estritamente proibida (antes de verbo, masc. e pronomes pessoais/indefinidos)
             PhraseRule(
-                Regex("""(?i)\bmeia (cansada|difícil|dificil|confusa|estranha|ocupada|corrida|atrasada|complicada)\b"""),
+                Regex("""(?iu)(?<![A-Za-zÀ-ÿ])à (partir|respeito|prazo|pé|bordo|ela|ele|você|voce|vocês|voces|mim|todos|todas|qualquer|cada|ninguém|ninguem|alguém|alguem)(?![A-Za-zÀ-ÿ])"""),
+                "a $1",
+                true,
+            ),
+            // Pleonasmo temporal clássico ("há ... atrás")
+            PhraseRule(
+                Regex("""(?iu)(?<![A-Za-zÀ-ÿ])há (\d+|dois|duas|três|tres|quatro|cinco|seis|sete|oito|nove|dez|vários|varios|muitos|muitas|alguns|algumas|poucos|poucas) (anos|meses|dias|horas|semanas|minutos) atr[áa]s(?![A-Za-zÀ-ÿ])"""),
+                "há $1 $2",
+                true,
+            ),
+            PhraseRule(
+                Regex("""(?iu)(?<![A-Za-zÀ-ÿ])há (anos|meses|dias|semanas|tempos) atr[áa]s(?![A-Za-zÀ-ÿ])"""),
+                "há $1",
+                true,
+            ),
+            PhraseRule(
+                Regex("""(?iu)\bmeia (cansada|difícil|dificil|confusa|estranha|ocupada|corrida|atrasada|complicada)\b"""),
                 "meio $1",
                 true,
             ),
             // "por que?" no final de frase -> "por quê?"
-            PhraseRule(Regex("""(?i)\bpor que([?!])"""), "por quê$1", true),
+            PhraseRule(Regex("""(?iu)\bpor que([?!])"""), "por quê$1", true),
         )
     }
 
@@ -103,9 +123,27 @@ object OfflineReviser {
             "previlégio" to WordFix("privilégio", true),
             "previlegio" to WordFix("privilégio", true),
             "benificente" to WordFix("beneficente", true),
+            "beneficiente" to WordFix("beneficente", true),
             "probrema" to WordFix("problema", true),
             "pobrema" to WordFix("problema", true),
             "adivogado" to WordFix("advogado", true),
+            "atravez" to WordFix("através", true),
+            "excessao" to WordFix("exceção", true),
+            "excessão" to WordFix("exceção", true),
+            "excecao" to WordFix("exceção", true),
+            "excessoes" to WordFix("exceções", true),
+            "excessões" to WordFix("exceções", true),
+            "excecoes" to WordFix("exceções", true),
+            "paralisacao" to WordFix("paralisação", true),
+            "paralização" to WordFix("paralisação", true),
+            "paralizacão" to WordFix("paralisação", true),
+            "impecilho" to WordFix("empecilho", true),
+            "empecilio" to WordFix("empecilho", true),
+            "reinvindicar" to WordFix("reivindicar", true),
+            "reinvidicar" to WordFix("reivindicar", true),
+            "encomodar" to WordFix("incomodar", true),
+            "analizar" to WordFix("analisar", true),
+            "pesquizar" to WordFix("pesquisar", true),
             // Gafes comuns em chat/tech/trabalho
             "mause" to WordFix("mouse", true),
             "classrom" to WordFix("Classroom", false),
@@ -184,6 +222,10 @@ object OfflineReviser {
             "alguem" to WordFix("alguém", true),
             "ninguem" to WordFix("ninguém", true),
             "amanha" to WordFix("amanhã", true),
+            "otimo" to WordFix("ótimo", true),
+            "otima" to WordFix("ótima", true),
+            "pessimo" to WordFix("péssimo", true),
+            "pessima" to WordFix("péssima", true),
             "ja" to WordFix("já", true),
             "ate" to WordFix("até", true),
             "so" to WordFix("só", true),

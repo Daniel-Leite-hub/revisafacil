@@ -39,7 +39,7 @@ O **RevisaFácil** fica silenciosamente na bandeja do Windows consumindo poucos 
 | :--- | :--- |
 | **Funciona em qualquer app** | WhatsApp Desktop, navegadores, Outlook, Word, Teams, Discord, Bloco de Notas, etc. |
 | **Ultra-leve (Rust + Win32)** | Executável único (~1,3 MB), sem Electron, sem Node, sem Java/JVM. |
-| **4 estilos de revisão** | **Neutro** (só gramática), **Casual** (WhatsApp), **Trabalho** (profissional), **Formal** (culto). |
+| **4 estilos de revisão** | **Neutro** (só gramática, intervenção mínima), **Casual** (natural / WhatsApp), **Trabalho** (profissional / Linguagem Simples), **Formal** (norma culta contemporânea, sem burocratês). Veja o [Guia Editorial](docs/GUIA_DE_ESTILOS.md). |
 | **IA Online (Gemini API)** | Usa a `Interactions API (v1)` via WinHTTP nativo com `store: false` (suas mensagens não ficam armazenadas no servidor). Modelos: `gemini-3.5-flash-lite` e `gemini-4-hydrogen`. |
 | **Fallback Offline Automático** | Sem internet (ou sem API Key), cai automaticamente para regras gramaticais PT-BR + **Corretor Nativo do Windows (`pt-BR`)**, protegendo nomes próprios, URLs e siglas. Suporta também **LanguageTool local** opcional. |
 | **Atalhos Mapeáveis** | Personalize o gatilho de mouse (`Alt`/`Ctrl`/`Shift + Botão Direito` ou `Botão do Meio`) e grave atalhos de teclado tanto para o menu quanto diretos por estilo. |

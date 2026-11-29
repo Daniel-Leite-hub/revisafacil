@@ -76,4 +76,17 @@ class OfflineReviserTest {
         assertFalse(OfflineReviser.isSafeLanguageToolUrl("http://192.168.1.50:8081/v2/check"))
         assertFalse(OfflineReviser.isSafeLanguageToolUrl("file:///etc/passwd"))
     }
+
+    @Test
+    fun fixesVolpCraseAndTemporalPleonasmSafely() {
+        val raw = "À partir de amanha, há 2 anos atrás, tivemos excessao na mão-de-obra no fim-de-semana; fico à disposição quanto à peça."
+        val res = OfflineReviser.revise(raw)
+        assertTrue("got: ${res.text}", res.text.startsWith("A partir de amanhã"))
+        assertTrue("got: ${res.text}", res.text.contains("há 2 anos,"))
+        assertTrue("got: ${res.text}", res.text.contains("exceção"))
+        assertTrue("got: ${res.text}", res.text.contains("mão de obra"))
+        assertTrue("got: ${res.text}", res.text.contains("fim de semana"))
+        assertTrue("got: ${res.text}", res.text.contains("à disposição"))
+        assertTrue("got: ${res.text}", res.text.contains("à peça"))
+    }
 }

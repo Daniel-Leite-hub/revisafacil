@@ -130,10 +130,30 @@ fn ptbr_phrase_rules() -> &'static Vec<CompiledRule> {
                 "houve $1",
                 true,
             ),
-            // Locuções e expressões clássicas
+            // Locuções e expressões clássicas (Acordo Ortográfico / VOLP)
             (r"(?i)\b(nada|tudo|tem|têm) haver\b", "$1 a ver", true),
             (r"(?i)\bbem (vind[oa]s?)\b", "bem-$1", true),
             (r"(?i)\bdia-a-dia\b", "dia a dia", true),
+            (r"(?i)\bmão-de-obra\b", "mão de obra", true),
+            (r"(?i)\bfim-de-semana\b", "fim de semana", true),
+            (r"(?i)\bponto-de-vista\b", "ponto de vista", true),
+            // Crase estritamente proibida (antes de verbo, masc. e pronomes pessoais/indefinidos)
+            (
+                r"(?i)\bà (partir|respeito|prazo|pé|bordo|ela|ele|você|voce|vocês|voces|mim|todos|todas|qualquer|cada|ninguém|ninguem|alguém|alguem)\b",
+                "a $1",
+                true,
+            ),
+            // Pleonasmo temporal clássico ("há ... atrás")
+            (
+                r"(?i)\bhá (\d+|dois|duas|três|tres|quatro|cinco|seis|sete|oito|nove|dez|vários|varios|muitos|muitas|alguns|algumas|poucos|poucas) (anos|meses|dias|horas|semanas|minutos) atr[áa]s\b",
+                "há $1 $2",
+                true,
+            ),
+            (
+                r"(?i)\bhá (anos|meses|dias|semanas|tempos) atr[áa]s\b",
+                "há $1",
+                true,
+            ),
             (
                 r"(?i)\bmeia (cansada|difícil|dificil|confusa|estranha|ocupada|corrida|atrasada|complicada)\b",
                 "meio $1",
@@ -175,9 +195,27 @@ fn single_word_fixes() -> &'static HashMap<&'static str, (&'static str, bool)> {
             ("previlégio", "privilégio", true),
             ("previlegio", "privilégio", true),
             ("benificente", "beneficente", true),
+            ("beneficiente", "beneficente", true),
             ("probrema", "problema", true),
             ("pobrema", "problema", true),
             ("adivogado", "advogado", true),
+            ("atravez", "através", true),
+            ("excessao", "exceção", true),
+            ("excessão", "exceção", true),
+            ("excecao", "exceção", true),
+            ("excessoes", "exceções", true),
+            ("excessões", "exceções", true),
+            ("excecoes", "exceções", true),
+            ("paralisacao", "paralisação", true),
+            ("paralização", "paralisação", true),
+            ("paralizacão", "paralisação", true),
+            ("impecilho", "empecilho", true),
+            ("empecilio", "empecilho", true),
+            ("reinvindicar", "reivindicar", true),
+            ("reinvidicar", "reivindicar", true),
+            ("encomodar", "incomodar", true),
+            ("analizar", "analisar", true),
+            ("pesquizar", "pesquisar", true),
             // Gafes comuns em chat/tech/trabalho
             ("mause", "mouse", true),
             ("classrom", "Classroom", false),
@@ -255,6 +293,11 @@ fn single_word_fixes() -> &'static HashMap<&'static str, (&'static str, bool)> {
             ("conteudos", "conteúdos", true),
             ("alguem", "alguém", true),
             ("ninguem", "ninguém", true),
+            ("amanha", "amanhã", true),
+            ("otimo", "ótimo", true),
+            ("otima", "ótima", true),
+            ("pessimo", "péssimo", true),
+            ("pessima", "péssima", true),
             ("ja", "já", true),
             ("ate", "até", true),
             ("so", "só", true),
@@ -821,5 +864,18 @@ mod tests {
         assert!(is_safe_languagetool_url("https://meu-servidor.exemplo.com/v2/check"));
         assert!(!is_safe_languagetool_url("http://exemplo.com/v2/check"));
         assert!(!is_safe_languagetool_url("file:///C:/Windows/win.ini"));
+    }
+
+    #[test]
+    fn offline_fixes_volp_crase_and_temporal_pleonasm_safely() {
+        let raw = "À partir de amanha, há 2 anos atrás, tivemos excessao na mão-de-obra no fim-de-semana; fico à disposição quanto à peça.";
+        let res = revise_offline(raw, "");
+        assert!(res.text.starts_with("A partir de amanhã"), "got: {}", res.text);
+        assert!(res.text.contains("há 2 anos,"), "got: {}", res.text);
+        assert!(res.text.contains("exceção"), "got: {}", res.text);
+        assert!(res.text.contains("mão de obra"), "got: {}", res.text);
+        assert!(res.text.contains("fim de semana"), "got: {}", res.text);
+        assert!(res.text.contains("à disposição"), "got: {}", res.text);
+        assert!(res.text.contains("à peça"), "got: {}", res.text);
     }
 }

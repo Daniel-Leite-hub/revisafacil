@@ -636,22 +636,26 @@ fn show_tray_context_menu(main_hwnd: HWND) {
         }
         TRAY_ABOUT => {
             let about = format!(
-                "RevisaFácil v0.3 — Revisor Gramatical e de Estilo Ultra-Leve\n\n\
-                 Comportamento ao chamar:\n\
-                 • Aplicar diretamente: {}\n\
-                 • Estilo pré-selecionado: {}\n\n\
-                 Atalhos ativos:\n\
-                 • Mouse: {}\n\
-                 • Atalho principal: {}\n\
-                 • Direto — Neutro: {}\n\
-                 • Direto — Casual: {}\n\
-                 • Direto — Trabalho: {}\n\
-                 • Direto — Formal: {}\n\
-                 • Iniciar com o Windows: {}\n\n\
-                 Motor Híbrido:\n\
-                 • Online: Google Gemini API ({}, sem armazenamento no servidor)\n\
-                 • Offline automático: Regras PT-BR + Corretor Nativo do Windows\n\n\
-                 Configuração: %APPDATA%\\RevisaFacil\\config.json",
+                concat!(
+                    "RevisaFácil v",
+                    env!("CARGO_PKG_VERSION"),
+                    " — Revisor Gramatical e de Estilo Ultra-Leve\n\n\
+                     Comportamento ao chamar:\n\
+                     • Aplicar diretamente: {}\n\
+                     • Estilo pré-selecionado: {}\n\n\
+                     Atalhos ativos:\n\
+                     • Mouse: {}\n\
+                     • Atalho principal: {}\n\
+                     • Direto — Neutro: {}\n\
+                     • Direto — Casual: {}\n\
+                     • Direto — Trabalho: {}\n\
+                     • Direto — Formal: {}\n\
+                     • Iniciar com o Windows: {}\n\n\
+                     Motor Híbrido:\n\
+                     • Online: Google Gemini API ({}, sem armazenamento no servidor)\n\
+                     • Offline automático: Regras PT-BR + Corretor Nativo do Windows\n\n\
+                     Configuração: %APPDATA%\\RevisaFacil\\config.json"
+                ),
                 if cfg.auto_replace { "Ativado" } else { "Desativado (abre menu/prévia)" },
                 cfg.default_style.label(),
                 cfg.mouse_trigger.label(),

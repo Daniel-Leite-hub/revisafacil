@@ -4,6 +4,20 @@ Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.3.1] - 2026-11-29
+
+### Aprimorado (Estilos dos Revisores — Windows & Android)
+- **Revisão editorial completa dos 4 estilos** em 100% de paridade entre Windows (`src/styles.rs`) e Android (`RevisionStyle.kt`), fundamentada em obras e manuais de referência documentados em `docs/GUIA_DE_ESTILOS.md`:
+  - **Salvaguardas universais (`COMMON_EDITORIAL_RULES`):** preservação de fatos, números, datas, nomes próprios, siglas, menções (`@`), URLs, e-mails, blocos de código, emojis existentes e quebras de linha; proibição de inventar saudações/despedidas/informações ausentes no original; regra anti-resposta (revisar perguntas sem respondê-las); e princípio da parcimônia (devolver inalterado se já estiver adequado).
+  - **Neutro (*Apenas gramática*):** revisão estritamente ortográfico-gramatical (sem copidesque), incluindo hífen (VOLP/Acordo Ortográfico) e regência verbal/nominal, com intervenção mínima e proteção contra hipercorreção.
+  - **Casual (*Natural / WhatsApp*):** sintaxe conversacional viva do PT-BR (frases curtas, ordem direta e próclise espontânea), evitando ênclises rígidas, jargão corporativo, gírias forçadas e emojis não solicitados.
+  - **Trabalho (*Profissional / E-mail*):** alinhado à **Linguagem Simples (ABNT NBR ISO 24495-1)** — ordem direta, voz ativa, períodos curtos, verbos concretos no lugar de nominalizações pesadas, corte de gerundismo e destaque do ponto principal/ação esperada.
+  - **Formal (*Norma culta / Polido*):** substituído o rótulo *"Cerimonioso"*; norma-padrão culta contemporânea com paralelismo sintático, propriedade vocabular e coesão, rejeitando expressamente *"burocratês"*, arcaísmos (*"venho por meio desta"*, *"outrossim"*, *"supracitado"*) e pronomes de tratamento solenes inventados.
+
+### Aprimorado (Motor Offline PT-BR — Windows & Android)
+- Novas regras gramaticais/ortográficas inequívocas baseadas no Acordo Ortográfico (VOLP) e gramáticas de referência: casos de crase estritamente proibida (*"à partir"*, *"à prazo"*, *"à pé"*, *"à respeito"*, *"à bordo"*, *"à ela/você/todos..."*), hifenização (*"mão-de-obra"*, *"fim-de-semana"*, *"ponto-de-vista"*), pleonasmo temporal (*"há X anos atrás"*) e erros ortográficos recorrentes (*"excessão"*, *"paralização"*, *"beneficiente"*, *"impecilho"*, *"reinvindicar"*, além da sincronização de *"amanha"* no Windows).
+- **Android:** corrigido *case-folding* Unicode (`(?iu)`) nas expressões regulares de frase do `OfflineReviser`, garantindo captura de acentos maiúsculos em início de período (ex.: `"À partir..."`).
+
 ## [0.3.0] - 2026-11-28
 
 ### Adicionado (Windows & Android)

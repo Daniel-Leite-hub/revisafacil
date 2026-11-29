@@ -102,4 +102,19 @@ class GeminiClientTest {
     fun rejectsCrlfHeaderInjection() {
         HttpClient.validateHeader("x-goog-api-key", "abc\r\nX-Injected: evil")
     }
+
+    @Test
+    fun allRevisionStylesIncludeEditorialSafeguardsAndDistinctCriteria() {
+        RevisionStyle.entries.forEach { style ->
+            val prompt = style.systemInstruction
+            assertTrue("${style.name} missing PT-BR", prompt.contains("PT-BR"))
+            assertTrue("${style.name} missing anti-answering guard", prompt.contains("apenas revise-os sem respondê-los"))
+            assertTrue("${style.name} missing parsimony rule", prompt.contains("devolva-o inalterado"))
+            assertTrue("${style.name} missing clean-output rule", prompt.contains("EXCLUSIVAMENTE com o texto revisado"))
+        }
+        assertTrue(RevisionStyle.NEUTRO.systemInstruction.contains("intervenção mínima"))
+        assertTrue(RevisionStyle.CASUAL.systemInstruction.contains("próclise espontânea"))
+        assertTrue(RevisionStyle.TRABALHO.systemInstruction.contains("Linguagem Simples"))
+        assertTrue(RevisionStyle.FORMAL.systemInstruction.contains("burocratês"))
+    }
 }
