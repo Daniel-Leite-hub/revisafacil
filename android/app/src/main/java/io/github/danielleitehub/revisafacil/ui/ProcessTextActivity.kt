@@ -96,14 +96,17 @@ class ProcessTextActivity : ComponentActivity() {
             waitingClipboardOnFocus = false
             val clipText = readClipboardText()
             if (clipText.isNotBlank()) {
+                val direct = settings.autoReplace
                 uiState = uiState.copy(
                     originalText = clipText,
                     editedText = clipText,
+                    directReplaceMode = direct,
                     emptyClipboardHint = false,
                 )
-                runRevision(clipText, settings.defaultStyle, autoApply = false)
+                runRevision(clipText, settings.defaultStyle, autoApply = direct)
             } else {
                 uiState = uiState.copy(
+                    directReplaceMode = false,
                     emptyClipboardHint = true,
                     isLoading = false,
                 )
@@ -120,7 +123,7 @@ class ProcessTextActivity : ComponentActivity() {
             uiState = OverlayUiState(
                 selectedStyle = settings.defaultStyle,
                 canReplace = false,
-                directReplaceMode = false,
+                directReplaceMode = settings.autoReplace,
                 isLoading = true,
             )
             return
@@ -136,7 +139,7 @@ class ProcessTextActivity : ComponentActivity() {
             return
         }
 
-        val direct = canReplace && settings.autoReplace
+        val direct = settings.autoReplace
         uiState = OverlayUiState(
             originalText = selected,
             editedText = selected,
@@ -169,8 +172,18 @@ class ProcessTextActivity : ComponentActivity() {
                 )
             }
 
-            if (autoApply && uiState.canReplace) {
-                returnReplacedText(result.revised)
+            if (autoApply) {
+                if (uiState.canReplace) {
+                    val feedback = if (result.engine.isOffline && result.fallbackNotice != null) {
+                        "Revisado offline (${style.label})"
+                    } else {
+                        "Revisado (${style.label})"
+                    }
+                    Toast.makeText(this@ProcessTextActivity, feedback, Toast.LENGTH_SHORT).show()
+                    returnReplacedText(result.revised)
+                } else {
+                    copyAndClose(result.revised, styleLabel = style.label)
+                }
                 return@launch
             }
 
@@ -198,10 +211,12 @@ class ProcessTextActivity : ComponentActivity() {
         finish()
     }
 
-    private fun copyAndClose(text: String) {
+    private fun copyAndClose(text: String, styleLabel: String? = null) {
         val cm = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
         cm?.setPrimaryClip(ClipData.newPlainText("RevisaFácil", text))
-        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
+        if (styleLabel != null) {
+            Toast.makeText(this, "Revisado ($styleLabel) e copiado!", Toast.LENGTH_SHORT).show()
+        } else if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
             Toast.makeText(this, "Texto revisado copiado!", Toast.LENGTH_SHORT).show()
         }
         setResult(RESULT_CANCELED)

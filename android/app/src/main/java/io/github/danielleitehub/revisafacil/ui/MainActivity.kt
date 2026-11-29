@@ -2,8 +2,10 @@ package io.github.danielleitehub.revisafacil.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
+import android.service.quicksettings.TileService
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -17,6 +19,7 @@ import io.github.danielleitehub.revisafacil.core.PtBrDictionary
 import io.github.danielleitehub.revisafacil.core.ReviserEngine
 import io.github.danielleitehub.revisafacil.core.RevisionStyle
 import io.github.danielleitehub.revisafacil.core.SettingsRepository
+import io.github.danielleitehub.revisafacil.tile.RevisaTileService
 import io.github.danielleitehub.revisafacil.ui.theme.RevisaFacilTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -55,10 +58,29 @@ class MainActivity : ComponentActivity() {
                     },
                     onStyleSelect = { style ->
                         editorState = editorState.copy(selectedStyle = style)
+                        if (settings.defaultStyle != style) {
+                            val updated = settings.copy(defaultStyle = style)
+                            settingsRepo.save(updated)
+                            settings = updated
+                            refreshQuickSettingsTile()
+                        }
                         val source = editorState.originalText.ifBlank { editorState.inputText }
                         if (editorState.result != null && source.isNotBlank()) {
                             runEditorRevision(source, style)
                         }
+                    },
+                    onQuickToggleAutoReplace = { enabled ->
+                        val updated = settings.copy(autoReplace = enabled)
+                        settingsRepo.save(updated)
+                        settings = updated
+                        refreshQuickSettingsTile()
+                        showSnack(
+                            if (enabled) {
+                                "Aplicação direta ativada (${settings.defaultStyle.label})."
+                            } else {
+                                "Prévia interativa reativada."
+                            },
+                        )
                     },
                     onPasteAndRevise = { pasteAndRevise() },
                     onClearEditor = {
@@ -79,6 +101,7 @@ class MainActivity : ComponentActivity() {
                         settingsRepo.save(updated)
                         settings = settingsRepo.load()
                         editorState = editorState.copy(selectedStyle = settings.defaultStyle)
+                        refreshQuickSettingsTile()
                         showSnack("Ajustes salvos com segurança!")
                     },
                     onTestSettings = { candidate -> testSettings(candidate) },
@@ -175,6 +198,15 @@ class MainActivity : ComponentActivity() {
         val cm = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
         cm?.setPrimaryClip(ClipData.newPlainText("RevisaFácil", text))
         showSnack("Texto copiado para a área de transferência!")
+    }
+
+    private fun refreshQuickSettingsTile() {
+        runCatching {
+            TileService.requestListeningState(
+                this,
+                ComponentName(this, RevisaTileService::class.java),
+            )
+        }
     }
 
     private fun showSnack(message: String) {

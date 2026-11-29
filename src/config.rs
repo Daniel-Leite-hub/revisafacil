@@ -1,5 +1,6 @@
 use crate::crypto;
 use crate::hotkey::{HotkeySpec, MouseTrigger};
+use crate::styles::RevisionStyle;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::fs;
@@ -18,7 +19,9 @@ pub struct AppConfig {
     pub gemini_api_key: String,
     /// Modelo Gemini na Interactions API (v1)
     pub gemini_model: String,
-    /// Se true, substitui o texto direto sem abrir a janela de prévia
+    /// Estilo pré-selecionado usado na aplicação direta e como padrão nas revisões rápidas
+    pub default_style: RevisionStyle,
+    /// Se true, aplica a revisão diretamente ao chamar o programa (sem menu nem janela de prévia)
     pub auto_replace: bool,
     /// Se true, inicia automaticamente junto com o Windows (HKCU\...\Run)
     pub start_with_windows: bool,
@@ -52,6 +55,7 @@ impl fmt::Debug for AppConfig {
                 },
             )
             .field("gemini_model", &self.gemini_model)
+            .field("default_style", &self.default_style)
             .field("auto_replace", &self.auto_replace)
             .field("start_with_windows", &self.start_with_windows)
             .field("offline_only", &self.offline_only)
@@ -68,6 +72,7 @@ impl Default for AppConfig {
         Self {
             gemini_api_key: String::new(),
             gemini_model: DEFAULT_GEMINI_MODEL.to_string(),
+            default_style: RevisionStyle::Neutro,
             auto_replace: false,
             start_with_windows: false,
             offline_only: false,
@@ -209,5 +214,20 @@ mod tests {
         let dbg = format!("{cfg:?}");
         assert!(!dbg.contains("AIzaSecretValueShouldNeverAppear"));
         assert!(dbg.contains("[REDACTED]"));
+    }
+
+    #[test]
+    fn legacy_config_defaults_style_to_neutro_and_roundtrips() {
+        let parsed: AppConfig = serde_json::from_str(r#"{"auto_replace":true}"#).unwrap();
+        assert!(parsed.auto_replace);
+        assert_eq!(parsed.default_style, RevisionStyle::Neutro);
+
+        let mut custom = AppConfig::default();
+        custom.default_style = RevisionStyle::Formal;
+        custom.auto_replace = true;
+        let json = serde_json::to_string(&custom).unwrap();
+        let back: AppConfig = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.default_style, RevisionStyle::Formal);
+        assert!(back.auto_replace);
     }
 }

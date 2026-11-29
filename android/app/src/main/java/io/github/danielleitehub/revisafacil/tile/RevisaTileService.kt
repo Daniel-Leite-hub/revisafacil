@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import io.github.danielleitehub.revisafacil.core.SettingsRepository
 import io.github.danielleitehub.revisafacil.ui.ProcessTextActivity
 
 /**
@@ -16,11 +17,17 @@ class RevisaTileService : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
+        val settings = runCatching { SettingsRepository(this).load() }.getOrNull()
         qsTile?.let { tile ->
             tile.state = Tile.STATE_INACTIVE
             tile.label = "RevisaFácil"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                tile.subtitle = "Revisar texto"
+                tile.subtitle = if (settings != null) {
+                    val mode = if (settings.autoReplace) "Direto" else "Prévia"
+                    "$mode • ${settings.defaultStyle.label}"
+                } else {
+                    "Revisar texto"
+                }
             }
             tile.updateTile()
         }

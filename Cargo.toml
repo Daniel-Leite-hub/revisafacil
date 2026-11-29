@@ -1,6 +1,6 @@
 [package]
 name = "revisafacil"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 description = "Revisor gramatical e de estilo ultra-leve para Windows com Gemini API e fallback offline PT-BR"
 license = "MIT"

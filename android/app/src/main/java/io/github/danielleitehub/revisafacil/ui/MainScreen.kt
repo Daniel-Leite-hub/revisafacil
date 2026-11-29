@@ -72,6 +72,7 @@ fun MainScreen(
     snackbarHostState: SnackbarHostState,
     onEditorTextChange: (String) -> Unit,
     onStyleSelect: (RevisionStyle) -> Unit,
+    onQuickToggleAutoReplace: (Boolean) -> Unit,
     onPasteAndRevise: () -> Unit,
     onClearEditor: () -> Unit,
     onReviseClick: () -> Unit,
@@ -139,6 +140,7 @@ fun MainScreen(
                 settings = settings,
                 onTextChange = onEditorTextChange,
                 onStyleSelect = onStyleSelect,
+                onQuickToggleAutoReplace = onQuickToggleAutoReplace,
                 onPasteAndRevise = onPasteAndRevise,
                 onClear = onClearEditor,
                 onRevise = onReviseClick,
@@ -173,6 +175,7 @@ private fun EditorTab(
     settings: AppSettings,
     onTextChange: (String) -> Unit,
     onStyleSelect: (RevisionStyle) -> Unit,
+    onQuickToggleAutoReplace: (Boolean) -> Unit,
     onPasteAndRevise: () -> Unit,
     onClear: () -> Unit,
     onRevise: () -> Unit,
@@ -241,6 +244,51 @@ private fun EditorTab(
             enabled = !state.isLoading,
             onSelect = onStyleSelect,
         )
+
+        // Controle rápido de aplicação direta usando o estilo pré-selecionado acima
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = if (settings.autoReplace) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                },
+            ),
+            shape = RoundedCornerShape(14.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 10.dp),
+                ) {
+                    Text(
+                        text = "Aplicar revisão diretamente ao chamar",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = if (settings.autoReplace) {
+                            "Ativo: aplica \"${settings.defaultStyle.label}\" direto sem abrir prévia."
+                        } else {
+                            "Desativado: abre prévia no estilo \"${settings.defaultStyle.label}\"."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = settings.autoReplace,
+                    onCheckedChange = onQuickToggleAutoReplace,
+                )
+            }
+        }
 
         val shownText = if (state.showingOriginal) state.originalText else state.inputText
         OutlinedTextField(
@@ -463,7 +511,7 @@ private fun SettingsTab(
         )
 
         Text(
-            text = "Estilo padrão no menu de seleção",
+            text = "Estilo pré-selecionado (padrão)",
             style = MaterialTheme.typography.labelLarge,
         )
         StyleChipRow(
@@ -472,8 +520,8 @@ private fun SettingsTab(
         )
 
         SettingSwitchRow(
-            title = "Substituição direta",
-            subtitle = "Ao usar no menu de seleção, substitui o texto automaticamente sem abrir o preview",
+            title = "Aplicar revisão diretamente ao chamar",
+            subtitle = "Ao acionar pelo menu de seleção ou bloco rápido, aplica o estilo pré-selecionado automaticamente sem abrir a prévia",
             checked = autoReplace,
             onCheckedChange = { autoReplace = it },
         )

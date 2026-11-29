@@ -17,6 +17,24 @@ impl RevisionStyle {
         RevisionStyle::Formal,
     ];
 
+    pub fn to_index(self) -> usize {
+        match self {
+            RevisionStyle::Neutro => 0,
+            RevisionStyle::Casual => 1,
+            RevisionStyle::Trabalho => 2,
+            RevisionStyle::Formal => 3,
+        }
+    }
+
+    pub fn from_index(idx: usize) -> Self {
+        match idx {
+            1 => RevisionStyle::Casual,
+            2 => RevisionStyle::Trabalho,
+            3 => RevisionStyle::Formal,
+            _ => RevisionStyle::Neutro,
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             RevisionStyle::Neutro => "Neutro",

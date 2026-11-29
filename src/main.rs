@@ -38,7 +38,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     DestroyMenu, DestroyWindow, DispatchMessageW, GetCursorPos, GetForegroundWindow, GetMessageW,
     MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassW, SetForegroundWindow,
     SetWindowsHookExW, TrackPopupMenuEx, TranslateMessage, UnhookWindowsHookEx, HHOOK, HICON,
-    MB_ICONINFORMATION, MB_OK, MF_CHECKED, MF_SEPARATOR, MF_STRING, MSG, TPM_LEFTALIGN,
+    MB_ICONINFORMATION, MB_OK, MF_CHECKED, MF_POPUP, MF_SEPARATOR, MF_STRING, MSG, TPM_LEFTALIGN,
     TPM_RETURNCMD, TPM_TOPALIGN, WH_MOUSE_LL, WM_DESTROY, WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONDBLCLK,
     WM_MBUTTONDOWN, WM_MBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_USER, WNDCLASSW,
 };
@@ -74,6 +74,10 @@ const TRAY_TOGGLE_AUTOSTART: u32 = 204;
 const TRAY_SETTINGS: u32 = 205;
 const TRAY_ABOUT: u32 = 206;
 const TRAY_EXIT: u32 = 207;
+const TRAY_STYLE_NEUTRO: u32 = 210;
+const TRAY_STYLE_CASUAL: u32 = 211;
+const TRAY_STYLE_TRABALHO: u32 = 212;
+const TRAY_STYLE_FORMAL: u32 = 213;
 
 static MAIN_HWND: AtomicUsize = AtomicUsize::new(0);
 static MOUSE_TRIGGER_CODE: AtomicU8 = AtomicU8::new(0);
@@ -252,6 +256,35 @@ unsafe extern "system" fn low_level_mouse_proc(
     CallNextHookEx(HHOOK::default(), code, wparam, lparam)
 }
 
+fn trigger_main_action(main_hwnd: HWND) {
+    let config_arc = match APP_STATE
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().map(|s| s.config.clone()))
+    {
+        Some(c) => c,
+        None => return,
+    };
+    let cfg = config_arc.lock().map(|g| g.clone()).unwrap_or_default();
+    if cfg.auto_replace {
+        let target_hwnd = unsafe { GetForegroundWindow() };
+        let mut pt = POINT::default();
+        unsafe {
+            let _ = GetCursorPos(&mut pt);
+        }
+        run_revision_flow(
+            main_hwnd,
+            target_hwnd,
+            pt,
+            cfg.default_style,
+            false,
+            config_arc,
+        );
+    } else {
+        show_quick_revision_menu(main_hwnd);
+    }
+}
+
 fn show_quick_revision_menu(main_hwnd: HWND) {
     if MENU_OPEN.swap(true, Ordering::SeqCst) {
         return;
@@ -307,22 +340,22 @@ fn show_quick_revision_menu(main_hwnd: HWND) {
         append(
             CMD_REV_NEUTRO,
             &fmt_style(RevisionStyle::Neutro, &cfg_snap.hotkey_neutro),
-            false,
+            cfg_snap.default_style == RevisionStyle::Neutro,
         );
         append(
             CMD_REV_CASUAL,
             &fmt_style(RevisionStyle::Casual, &cfg_snap.hotkey_casual),
-            false,
+            cfg_snap.default_style == RevisionStyle::Casual,
         );
         append(
             CMD_REV_TRABALHO,
             &fmt_style(RevisionStyle::Trabalho, &cfg_snap.hotkey_trabalho),
-            false,
+            cfg_snap.default_style == RevisionStyle::Trabalho,
         );
         append(
             CMD_REV_FORMAL,
             &fmt_style(RevisionStyle::Formal, &cfg_snap.hotkey_formal),
-            false,
+            cfg_snap.default_style == RevisionStyle::Formal,
         );
         let _ = AppendMenuW(hmenu, MF_SEPARATOR, 0, PCWSTR::null());
         append(CMD_REV_OFFLINE, "Revisar Offline", false);
@@ -469,11 +502,40 @@ fn show_tray_context_menu(main_hwnd: HWND) {
             false,
         );
         let _ = AppendMenuW(hmenu, MF_SEPARATOR, 0, PCWSTR::null());
-        append(
-            TRAY_TOGGLE_AUTO,
-            "Substituição direta (sem prévia)",
-            cfg.auto_replace,
+        let direct_label = format!(
+            "Aplicar revisão diretamente ao chamar ({})",
+            cfg.default_style.label()
         );
+        append(TRAY_TOGGLE_AUTO, &direct_label, cfg.auto_replace);
+
+        if let Ok(hsub) = CreatePopupMenu() {
+            let style_items = [
+                (TRAY_STYLE_NEUTRO, RevisionStyle::Neutro),
+                (TRAY_STYLE_CASUAL, RevisionStyle::Casual),
+                (TRAY_STYLE_TRABALHO, RevisionStyle::Trabalho),
+                (TRAY_STYLE_FORMAL, RevisionStyle::Formal),
+            ];
+            for (sid, st) in style_items {
+                let ws = to_wide(st.menu_label());
+                let flags = if cfg.default_style == st {
+                    MF_STRING | MF_CHECKED
+                } else {
+                    MF_STRING
+                };
+                let _ = AppendMenuW(hsub, flags, sid as usize, PCWSTR(ws.as_ptr()));
+            }
+            let w_sub_lbl = to_wide(&format!(
+                "Estilo pré-selecionado ({})",
+                cfg.default_style.label()
+            ));
+            let _ = AppendMenuW(
+                hmenu,
+                MF_POPUP,
+                hsub.0 as usize,
+                PCWSTR(w_sub_lbl.as_ptr()),
+            );
+        }
+
         append(
             TRAY_TOGGLE_OFFLINE,
             "Modo somente Offline (sem IA na nuvem)",
@@ -509,7 +571,7 @@ fn show_tray_context_menu(main_hwnd: HWND) {
                     HWND::default(),
                     pt,
                     clip,
-                    RevisionStyle::Trabalho,
+                    cfg.default_style,
                     false,
                     config_arc,
                 );
@@ -528,6 +590,18 @@ fn show_tray_context_menu(main_hwnd: HWND) {
         TRAY_TOGGLE_AUTO => {
             if let Ok(mut g) = config_arc.lock() {
                 g.auto_replace = !g.auto_replace;
+                let _ = g.save();
+            }
+        }
+        TRAY_STYLE_NEUTRO | TRAY_STYLE_CASUAL | TRAY_STYLE_TRABALHO | TRAY_STYLE_FORMAL => {
+            let new_style = match cmd {
+                TRAY_STYLE_CASUAL => RevisionStyle::Casual,
+                TRAY_STYLE_TRABALHO => RevisionStyle::Trabalho,
+                TRAY_STYLE_FORMAL => RevisionStyle::Formal,
+                _ => RevisionStyle::Neutro,
+            };
+            if let Ok(mut g) = config_arc.lock() {
+                g.default_style = new_style;
                 let _ = g.save();
             }
         }
@@ -562,10 +636,13 @@ fn show_tray_context_menu(main_hwnd: HWND) {
         }
         TRAY_ABOUT => {
             let about = format!(
-                "RevisaFácil v0.2 — Revisor Gramatical e de Estilo Ultra-Leve\n\n\
+                "RevisaFácil v0.3 — Revisor Gramatical e de Estilo Ultra-Leve\n\n\
+                 Comportamento ao chamar:\n\
+                 • Aplicar diretamente: {}\n\
+                 • Estilo pré-selecionado: {}\n\n\
                  Atalhos ativos:\n\
                  • Mouse: {}\n\
-                 • Menu de revisão: {}\n\
+                 • Atalho principal: {}\n\
                  • Direto — Neutro: {}\n\
                  • Direto — Casual: {}\n\
                  • Direto — Trabalho: {}\n\
@@ -575,6 +652,8 @@ fn show_tray_context_menu(main_hwnd: HWND) {
                  • Online: Google Gemini API ({}, sem armazenamento no servidor)\n\
                  • Offline automático: Regras PT-BR + Corretor Nativo do Windows\n\n\
                  Configuração: %APPDATA%\\RevisaFacil\\config.json",
+                if cfg.auto_replace { "Ativado" } else { "Desativado (abre menu/prévia)" },
+                cfg.default_style.label(),
                 cfg.mouse_trigger.label(),
                 cfg.hotkey_menu.format_display(),
                 cfg.hotkey_neutro.format_display(),
@@ -611,7 +690,7 @@ unsafe extern "system" fn main_wnd_proc(
     match msg {
         WM_HOTKEY => {
             match wparam.0 as i32 {
-                HOTKEY_ID_MENU => show_quick_revision_menu(hwnd),
+                HOTKEY_ID_MENU => trigger_main_action(hwnd),
                 HOTKEY_ID_NEUTRO => run_direct_style_hotkey(hwnd, RevisionStyle::Neutro),
                 HOTKEY_ID_CASUAL => run_direct_style_hotkey(hwnd, RevisionStyle::Casual),
                 HOTKEY_ID_TRABALHO => run_direct_style_hotkey(hwnd, RevisionStyle::Trabalho),
@@ -621,7 +700,7 @@ unsafe extern "system" fn main_wnd_proc(
             LRESULT(0)
         }
         WM_TRIGGER_MENU => {
-            show_quick_revision_menu(hwnd);
+            trigger_main_action(hwnd);
             LRESULT(0)
         }
         WM_SUSPEND_HOTKEYS => {
