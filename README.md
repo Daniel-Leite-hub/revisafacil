@@ -19,14 +19,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Daniel-Leite-hub/revisafacil/releases/latest/download/revisafacil.exe">
-    <img alt="Baixar para Windows" src="https://img.shields.io/badge/Baixar%20para%20Windows-(.exe)-2563EB?style=for-the-badge&logo=windows&logoColor=white" />
-  </a>
-  <a href="https://github.com/Daniel-Leite-hub/revisafacil/releases/latest/download/revisafacil-android.apk">
-    <img alt="Baixar para Android" src="https://img.shields.io/badge/Baixar%20para%20Android-(.apk)-10B981?style=for-the-badge&logo=android&logoColor=white" />
-  </a>
   <a href="https://github.com/Daniel-Leite-hub/revisafacil/releases/latest">
-    <img alt="Última Release" src="https://img.shields.io/github/v/release/Daniel-Leite-hub/revisafacil?style=for-the-badge&label=%C3%9Altima%20Release&color=0EA5E9" />
+    <img alt="Baixar Última Release (Windows e Android)" src="https://img.shields.io/github/v/release/Daniel-Leite-hub/revisafacil?style=for-the-badge&label=Baixar%20%C3%9Altima%20Release%20(Windows%20%26%20Android)&color=2563EB" />
   </a>
 </p>
 
