@@ -10,7 +10,7 @@ name = "revisafacil"
 path = "src/lib.rs"
 
 [[bin]]
-name = "revisafacil"
+name = "revisafacil-windows"
 path = "src/main.rs"
 
 [build-dependencies]

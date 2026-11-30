@@ -73,7 +73,7 @@ O RevisaFácil funciona **100% offline** sem chave, mas com uma chave gratuita d
 
 ## Instalação Rápida
 
-1. Baixe o **`revisafacil.exe`** na página de [**Releases**](https://github.com/Daniel-Leite-hub/revisafacil/releases/latest) e execute (não precisa instalar).
+1. Baixe o **`revisafacil-windows.exe`** na página de [**Releases**](https://github.com/Daniel-Leite-hub/revisafacil/releases/latest) e execute (não precisa instalar).
 2. Clique com o botão direito no ícone do **RevisaFácil** perto do relógio → **Configurações...**
 3. Na aba **Geral**, cole sua chave da API Gemini *(ou clique em **Como obter?** dentro do próprio app)*.
 4. Na aba **Atalhos**, personalize o gatilho de mouse e grave seus atalhos de teclado preferidos.
@@ -98,7 +98,7 @@ cargo test
 cargo build --release
 ```
 
-O binário final com ícone e manifesto Windows 11 embutidos será gerado em `target\release\revisafacil.exe`.
+O binário final com ícone e manifesto Windows 11 embutidos será gerado em `target\release\revisafacil-windows.exe`.
 
 ---
 

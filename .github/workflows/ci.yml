@@ -36,11 +36,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: revisafacil-windows-x64
-          path: target/release/revisafacil.exe
+          path: target/release/revisafacil-windows.exe
 
       - name: Publish GitHub Release on tag
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: target/release/revisafacil.exe
+          files: target/release/revisafacil-windows.exe
           generate_release_notes: true
